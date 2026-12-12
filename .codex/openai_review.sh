@@ -21,7 +21,7 @@
 #
 # Environment:
 #   OPENAI_API_KEY        required to run
-#   OPENAI_REVIEW_MODEL   default: $OPENAI_MODEL, else gpt-5
+#   OPENAI_REVIEW_MODEL   default: $OPENAI_MODEL, else gpt-6.1-sol
 #   OPENAI_BASE_URL       default https://api.openai.com/v1
 #   RMP_REVIEW_MAX_CHARS  diff characters per request (default 120000)
 set -euo pipefail
@@ -88,7 +88,7 @@ for f in files:
 if cur:
     chunks.append(cur)
 
-model = os.environ.get('OPENAI_REVIEW_MODEL') or os.environ.get('OPENAI_MODEL') or 'gpt-5'
+model = os.environ.get('OPENAI_REVIEW_MODEL') or os.environ.get('OPENAI_MODEL') or 'gpt-6.1-sol'
 url = os.environ.get('OPENAI_BASE_URL', 'https://api.openai.com/v1').rstrip('/') + '/chat/completions'
 system = (
     'You are a senior Redmine and Ruby on Rails reviewer doing an independent, adversarial code review of a '
