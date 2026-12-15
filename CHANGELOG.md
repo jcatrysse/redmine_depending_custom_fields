@@ -149,3 +149,15 @@
   orders and applied twice) and a browser scenario
   `test/e2e/project_settings_tab.mjs` with screenshots in `docs/e2e/`.
 * Add the GEOxyz devkit (`.codex/`). See `docs/REDMINE7-MIGRATION.md`.
+* **Context menu stays open while the parent/child wizard panel is in use**
+  (`assets/javascripts/context_menu_wizard.js`). Core hides `#context-menu` on
+  every click that reaches `document`. The panel stops its own clicks, but a
+  press that starts in the panel and is released outside it (selecting text, a
+  slipped select) is dispatched by the browser as a click on `body`, past the
+  panel: the menu vanished and the panel stayed on screen alone (also on
+  Redmine 5.1). The panel now swallows such a click in the capture phase, and it
+  closes itself whenever the menu is hidden or removed, so it is never left
+  alone. Clicking outside both, hovering another menu item and Save behave as
+  before. No change to core, no migration, no setting. Browser scenario
+  `test/e2e/wizard_menu.mjs` (seed: Hardware/Model and Region/Site fields in
+  `test/e2e/seed.rb`), before and after screenshots in `docs/e2e/`.

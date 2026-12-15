@@ -22,6 +22,12 @@
 
     function setupMenu(){
       const menu = document.getElementById('context-menu');
+      // The panel only makes sense next to an open menu. Whatever hides or
+      // removes the menu (core hides it on any click that reaches document),
+      // the panel goes with it, so it is never left on screen alone.
+      if(current && (!menu || !menu.isConnected || menu.style.display === 'none')){
+        closeWizard();
+      }
       if(!menu){ return; }
 
       if(!menu.dataset.dcfInit){
@@ -76,13 +82,29 @@
       ['mousedown','mouseup','click','contextmenu']
         .forEach(ev=>container.addEventListener(ev, stopProp));
 
+      // stopProp keeps clicks inside the panel away from core's document click
+      // handler, which hides the menu. A press that starts in the panel and is
+      // released outside it (selecting text, a slipped select) is dispatched by
+      // the browser as a click on the common ancestor (body): it never passes
+      // the panel, so catch it on the way down, in the capture phase of
+      // document, before core's bubbling handler sees it.
+      let pressedInPanel = false;
+      const trackPress = e => { pressedInPanel = container.contains(e.target); };
+      const swallowClick = e => {
+        const fromPanel = pressedInPanel;
+        pressedInPanel = false;
+        if(fromPanel && !container.contains(e.target)) e.stopPropagation();
+      };
+      document.addEventListener('mousedown', trackPress, true);
+      document.addEventListener('click', swallowClick, true);
+
       const onSubmit = e => {
         e.preventDefault();
         submitForm(form).then(() => closeWizard());
       };
       if(form) form.addEventListener('submit', onSubmit);
 
-      current = { container, outside, onSubmit, form, stopProp, menu, onMenuHover, item };
+      current = { container, outside, onSubmit, form, stopProp, menu, onMenuHover, item, trackPress, swallowClick };
     }
 
     function positionContainer(container, menu, item){
@@ -95,10 +117,12 @@
 
     function closeWizard(){
       if(!current) return;
-      const { container, outside, onSubmit, form, stopProp, menu, onMenuHover } = current;
+      const { container, outside, onSubmit, form, stopProp, menu, onMenuHover, trackPress, swallowClick } = current;
       container.style.display = 'none';
       container.innerHTML = '';
       document.removeEventListener('mousedown', outside);
+      document.removeEventListener('mousedown', trackPress, true);
+      document.removeEventListener('click', swallowClick, true);
       if(form) form.removeEventListener('submit', onSubmit);
       ['mousedown','mouseup','click','contextmenu']
         .forEach(ev=>container.removeEventListener(ev, stopProp));

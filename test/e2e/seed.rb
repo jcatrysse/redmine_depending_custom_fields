@@ -40,3 +40,26 @@ unless IssueCustomField.exists?(name: 'E2E size')
 end
 
 puts "Plugin seed: editor, role #{role.name}, fields #{IssueCustomField.where(name: ['E2E colour', 'E2E size']).pluck(:name).join(', ')}"
+
+# Depending parent/child fields for the context menu wizard (test/e2e/wizard_menu.mjs).
+# Synthetic data: "Hardware (Parent)" with a single-select child "Model" and a
+# multi-select pair "Region (Parent)" / "Site".
+def e2e_dcf_field(name, values, parent: nil, multiple: false)
+  cf = IssueCustomField.find_by(name: name)
+  return cf if cf
+
+  cf = IssueCustomField.new(name: name, field_format: 'depending_list', possible_values: values,
+                            is_for_all: true, multiple: multiple, trackers: Tracker.all)
+  cf.parent_custom_field_id = parent.id if parent
+  cf.save!
+  cf
+end
+
+hardware = e2e_dcf_field('Hardware (Parent)', %w[Laptop Phone Printer])
+model = e2e_dcf_field('Model', %w[L-100 L-200 P-10 P-20 X-1], parent: hardware)
+model.update!(value_dependencies: { 'Laptop' => %w[L-100 L-200], 'Phone' => %w[P-10 P-20], 'Printer' => %w[X-1] })
+region = e2e_dcf_field('Region (Parent)', %w[North South], multiple: true)
+site = e2e_dcf_field('Site', %w[N-1 N-2 S-1], parent: region, multiple: true)
+site.update!(value_dependencies: { 'North' => %w[N-1 N-2], 'South' => %w[S-1] })
+Rails.cache.delete('depending_custom_fields/mapping')
+puts "Wizard seed: #{[hardware, model, region, site].map(&:name).join(', ')}"
