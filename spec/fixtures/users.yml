@@ -16,3 +16,13 @@ users_001:
   mail_notification: all
   login: admin
   type: User
+users_anonymous_group:
+  id: 900
+  type: GroupAnonymous
+  lastname: Anonymous users
+  status: 1
+users_nonmember_group:
+  id: 901
+  type: GroupNonMember
+  lastname: Non member users
+  status: 1
