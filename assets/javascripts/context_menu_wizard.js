@@ -95,7 +95,11 @@
         pressedInPanel = false;
         if(fromPanel && !container.contains(e.target)) e.stopPropagation();
       };
+      // the click follows mouseup in the same task; when none comes (a drag
+      // onto another window) do not keep the flag for a later, unrelated click
+      const resetPress = () => setTimeout(() => { pressedInPanel = false; }, 0);
       document.addEventListener('mousedown', trackPress, true);
+      document.addEventListener('mouseup', resetPress, true);
       document.addEventListener('click', swallowClick, true);
 
       const onSubmit = e => {
@@ -104,7 +108,7 @@
       };
       if(form) form.addEventListener('submit', onSubmit);
 
-      current = { container, outside, onSubmit, form, stopProp, menu, onMenuHover, item, trackPress, swallowClick };
+      current = { container, outside, onSubmit, form, stopProp, menu, onMenuHover, item, trackPress, swallowClick, resetPress };
     }
 
     function positionContainer(container, menu, item){
@@ -117,11 +121,12 @@
 
     function closeWizard(){
       if(!current) return;
-      const { container, outside, onSubmit, form, stopProp, menu, onMenuHover, trackPress, swallowClick } = current;
+      const { container, outside, onSubmit, form, stopProp, menu, onMenuHover, trackPress, swallowClick, resetPress } = current;
       container.style.display = 'none';
       container.innerHTML = '';
       document.removeEventListener('mousedown', outside);
       document.removeEventListener('mousedown', trackPress, true);
+      document.removeEventListener('mouseup', resetPress, true);
       document.removeEventListener('click', swallowClick, true);
       if(form) form.removeEventListener('submit', onSubmit);
       ['mousedown','mouseup','click','contextmenu']

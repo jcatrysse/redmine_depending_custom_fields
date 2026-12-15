@@ -103,7 +103,7 @@ await expectState('multi: press in panel, release outside', { menu: true, panel:
 await t.shot('multi', 'Region/Site wizard (multiple selects) after the same gesture: menu and panel still open', { full: false });
 
 // 6. A click outside both closes both.
-await page.mouse.click(40, 860);
+await page.mouse.click(700, 40);
 await page.waitForTimeout(300);
 await expectState('click outside both', { menu: false, panel: false });
 await t.shot('closed', 'A click outside both: menu and panel closed together', { full: false });

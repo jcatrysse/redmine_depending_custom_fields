@@ -1,6 +1,6 @@
 # wizard-menu
 
-Run 2026-12-15T13:29:25.834Z against http://127.0.0.1:3000.
+Run 2026-12-15T13:34:27.225Z against http://127.0.0.1:3000.
 
 | screenshot | user | URL | shows |
 |---|---|---|---|
