@@ -58,9 +58,6 @@ jobs:
         with:
           path: redmine/plugins/${{ env.PLUGIN }}
 
-      - name: Install system packages
-        run: sudo apt-get update && sudo apt-get install -y libpq-dev libmysqlclient-dev
-
       - name: Configure database
         working-directory: redmine
         run: |
