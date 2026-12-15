@@ -16,6 +16,10 @@ module RedmineDependingCustomFields
   #
   # Params: `enumerations` => { "<id>" => { name:, position:, active: } }.
   #
+  # Duplicate names are allowed, as in core: values are stored by id, and a
+  # depending field can legitimately offer the same label under different
+  # parents. See Operations Spec §E.
+  #
   # Deactivating a value is non-destructive and reversible: it removes the value
   # from every picker (`possible_values_records` scopes to `enumerations.active`)
   # while existing `CustomValue` ids keep resolving to the name, and the field's
@@ -37,7 +41,6 @@ module RedmineDependingCustomFields
 
       rows = submitted_rows
       validate_names!(rows)
-      validate_no_active_duplicates!(rows)
 
       delta = apply!(rows)
       clear_dangling_default!(delta[:deactivated_ids])
@@ -84,13 +87,10 @@ module RedmineDependingCustomFields
       raise OperationError.new(:error_value_blank) if rows.any? { |r| r[:name].blank? }
     end
 
-    # Checked against the RESULTING state, not the stored one: a save that
-    # renames one value onto another's name, or reactivates a value whose name is
-    # already taken, must be refused as a whole. Add (§A) and Rename (§B) enforce
-    # the same active-name uniqueness; core has no such validation.
-    def validate_no_active_duplicates!(rows)
-      active_names = rows.select { |r| r[:active] }.map { |r| r[:name] }
-      raise OperationError.new(:error_value_duplicate) if active_names.uniq.length != active_names.length
+    # Compared on the normalized stored name: the submitted name is always
+    # stripped, so a stored name with stray whitespace is not a rename.
+    def name_changed?(row)
+      row[:name] != normalize(row[:enum].name)
     end
 
     def apply!(rows)
@@ -105,7 +105,7 @@ module RedmineDependingCustomFields
         changes = {}
         position = idx + 1
 
-        if row[:name] != enum.name
+        if name_changed?(row)
           renamed << { from: enum.name, to: row[:name] }
           changes[:name] = row[:name]
         end
