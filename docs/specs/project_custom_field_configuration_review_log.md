@@ -394,7 +394,7 @@ Two smaller cleanups the new shape allowed:
   batch operation fails loudly on the id-set check instead of silently
   re-submitting a mangled payload.
 
-## Amendment A5 — Duplicate enumeration names are allowed
+## Amendment A6 — Duplicate enumeration names are allowed
 
 Reported on production: dragging a value, or renaming one, on an enumeration
 field failed with `error_value_duplicate` ("This value already exists") although
