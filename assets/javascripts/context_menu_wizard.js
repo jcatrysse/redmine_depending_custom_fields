@@ -1,4 +1,5 @@
 (function(){
+  const CLOSE_DELAY = 300; // ms the pointer may stray from the item before the panel closes
   let current = null; // {menu, container, outside, onSubmit, form}
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -66,10 +67,24 @@
       container.style.display = 'block';
 
       const form = container.querySelector('form');
+      // Leaving the item for another menu element closes the panel after a
+      // short delay, so a diagonal move across the next item on the way to the
+      // panel does not close it. Entering the panel or coming back over the
+      // item cancels the timer. A core submenu (li.folder that is not one of
+      // ours) is the exception: its ul opens exactly where the panel sits and
+      // the panel (z-index 10000) would hide it, so that closes at once.
+      let hoverTimer = null;
+      const cancelClose = () => { clearTimeout(hoverTimer); hoverTimer = null; };
       const onMenuHover = e => {
-        if(!item.contains(e.target)) closeWizard();
+        if(item.contains(e.target)){ cancelClose(); return; }
+        const folder = e.target.closest ? e.target.closest('li.folder') : null;
+        if(folder && !folder.classList.contains('cf-parent')){ closeWizard(); return; }
+        if(hoverTimer === null){
+          hoverTimer = setTimeout(() => { hoverTimer = null; closeWizard(); }, CLOSE_DELAY);
+        }
       };
       menu.addEventListener('mouseover', onMenuHover);
+      container.addEventListener('mouseenter', cancelClose);
 
       const outside = e => {
         if(!container.contains(e.target)){
@@ -108,7 +123,7 @@
       };
       if(form) form.addEventListener('submit', onSubmit);
 
-      current = { container, outside, onSubmit, form, stopProp, menu, onMenuHover, item, trackPress, swallowClick, resetPress };
+      current = { container, outside, onSubmit, form, stopProp, menu, onMenuHover, item, trackPress, swallowClick, resetPress, cancelClose };
     }
 
     function positionContainer(container, menu, item){
@@ -121,7 +136,9 @@
 
     function closeWizard(){
       if(!current) return;
-      const { container, outside, onSubmit, form, stopProp, menu, onMenuHover, trackPress, swallowClick, resetPress } = current;
+      const { container, outside, onSubmit, form, stopProp, menu, onMenuHover, trackPress, swallowClick, resetPress, cancelClose } = current;
+      cancelClose();
+      container.removeEventListener('mouseenter', cancelClose);
       container.style.display = 'none';
       container.innerHTML = '';
       document.removeEventListener('mousedown', outside);

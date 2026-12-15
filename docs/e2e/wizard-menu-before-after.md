@@ -17,3 +17,9 @@ Scenario `test/e2e/wizard_menu.mjs`, Redmine 7.0-stable, synthetic data only
 | `wizard-menu-saved.png` | After Save the page reloads: both gone, the values are stored on the issue. |
 
 Redmine 5.1 behaves the same as 7.0, before and after (same script, port 3051).
+
+## Hover delay (build R)
+
+* `wizard-menu-diagonal.png`: pointer crossed the next item on its way into the panel, panel stays open. Before (`before/wizard-menu-hover-delay.md`): panel closed, checks 7a and 7b failed.
+* `wizard-menu-rest-on-item.png`: resting on another item longer than 300 ms closes the panel only.
+* `wizard-menu-core-submenu.png`: hovering the core Status item closes the panel at once and its submenu is usable.

@@ -161,3 +161,10 @@
   before. No change to core, no migration, no setting. Browser scenario
   `test/e2e/wizard_menu.mjs` (seed: Hardware/Model and Region/Site fields in
   `test/e2e/seed.rb`), before and after screenshots in `docs/e2e/`.
+* **Wizard panel no longer closes the moment the pointer crosses the next menu
+  item.** Moving diagonally from "Hardware (Parent)" toward the panel passed
+  over "Software (Parent)" and `mouseover` closed the panel at once. It now
+  closes after 300 ms on another menu element; entering the panel or returning
+  to the item cancels it. A core submenu item (`li.folder`, not ours) still
+  closes the panel immediately, because the panel (z-index 10000) sits where
+  that submenu opens. Scenario steps 7a to 7e in `test/e2e/wizard_menu.mjs`.

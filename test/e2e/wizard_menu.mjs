@@ -108,11 +108,69 @@ await page.waitForTimeout(300);
 await expectState('click outside both', { menu: false, panel: false });
 await t.shot('closed', 'A click outside both: menu and panel closed together', { full: false });
 
-// 7. Hovering another menu item closes the panel only, like a core submenu.
+// 7. Hovering another menu item. The panel closes after a short delay, not
+//    at once, so a diagonal move across the next item toward the panel works.
+const center = async sel => { const b = await box(sel); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+const items = `${MENU} li.cf-parent`;
+async function glide(to, steps = 4) { await page.mouse.move(to.x, to.y, { steps }); }
+
+// 7a. Diagonal path: over the next item, then into the panel, well inside the delay.
+await openWizard(0);
+const first = page.locator(items).nth(0);
+const second = page.locator(items).nth(1);
+const fb = await first.boundingBox();
+const sb = await second.boundingBox();
+const panelNow = await box(PANEL);
+await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+await glide({ x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 });
+await glide({ x: panelNow.x + 30, y: panelNow.y + 30 }, 6);
+await page.waitForTimeout(600);
+await expectState('7a diagonal over next item into panel', { menu: true, panel: true });
+await t.shot('diagonal', 'The pointer crossed the next item on its way into the panel: the panel stays open', { full: false });
+
+// 7b. Back over the own item within the delay keeps the panel.
+await openWizard(0);
+await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+await glide({ x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 });
+await glide({ x: fb.x + fb.width / 2, y: fb.y + fb.height / 2 });
+await page.waitForTimeout(600);
+await expectState('7b back over own item', { menu: true, panel: true });
+
+// 7c. Resting on another item longer than the delay closes the panel only.
+await openWizard(0);
+await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2);
+await glide({ x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 });
+await page.waitForTimeout(700);
+await expectState('7c rest on next item', { menu: true, panel: false });
+await t.shot('rest-on-item', 'Resting on another item longer than the delay: the panel closed, the menu stays', { full: false });
+
+// 7d. Resting on a plain item (Edit) closes it too.
 await openWizard(0);
 await page.locator(`${MENU} li:not(.cf-parent) > a`).first().hover();
-await page.waitForTimeout(300);
-await expectState('hover another item', { menu: true, panel: false });
+await page.waitForTimeout(700);
+await expectState('7d rest on Edit', { menu: true, panel: false });
+
+// 7e. A core submenu stays usable: it is not hidden by a lingering panel.
+await openWizard(0);
+const folderLink = page.locator(`${MENU} li.folder:not(.cf-parent) > a.submenu`).first();
+const folderName = (await folderLink.innerText()).trim();
+await folderLink.hover();
+await page.waitForTimeout(80);
+const sub = page.locator(`${MENU} li.folder:not(.cf-parent):hover > ul`).first();
+const subVisible = await sub.isVisible();
+const sbox = await sub.boundingBox();
+let covered = true;
+if (sbox) {
+  covered = await page.evaluate(({ x, y }) => {
+    const el = document.elementFromPoint(x, y);
+    return !!(el && el.closest('#cf-wizard-container'));
+  }, { x: sbox.x + sbox.width / 2, y: sbox.y + Math.min(15, sbox.height / 2) });
+}
+console.log(`  7e core submenu "${folderName}": visible ${subVisible}, covered by panel ${covered}`);
+if (!subVisible) t.problems.push(`7e core submenu "${folderName}" not visible`);
+if (covered) t.problems.push(`7e core submenu "${folderName}" is covered by the panel`);
+await expectState('7e after hovering core submenu', { menu: true, panel: false });
+await t.shot('core-submenu', `Hovering the core "${folderName}" item: its submenu opens and is not covered by the panel`, { full: false });
 
 // 8. Save closes both (the page reloads) and the values are stored.
 await openWizard(0);
