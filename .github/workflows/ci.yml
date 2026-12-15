@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rspec:
+    name: RSpec (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [postgresql, mysql]
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: redmine
+          POSTGRES_PASSWORD: redmine
+          POSTGRES_DB: redmine_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U redmine"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: redmine
+          MYSQL_DATABASE: redmine_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -predmine"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      RAILS_ENV: test
+      PLUGIN: redmine_depending_custom_fields
+
+    steps:
+      - name: Check out Redmine
+        uses: actions/checkout@v4
+        with:
+          repository: jcatrysse/redmine
+          ref: 7.0-stable-GEOxyz
+          path: redmine
+
+      - name: Check out plugin
+        uses: actions/checkout@v4
+        with:
+          path: redmine/plugins/${{ env.PLUGIN }}
+
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev libmysqlclient-dev
+
+      - name: Configure database
+        working-directory: redmine
+        run: |
+          if [ "${{ matrix.db }}" = postgresql ]; then
+            printf 'test:\n  adapter: postgresql\n  database: redmine_test\n  host: 127.0.0.1\n  username: redmine\n  password: redmine\n  encoding: unicode\n' > config/database.yml
+          else
+            printf 'test:\n  adapter: mysql2\n  database: redmine_test\n  host: 127.0.0.1\n  username: root\n  password: redmine\n  encoding: utf8mb4\n' > config/database.yml
+          fi
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+          working-directory: redmine
+
+      - name: Prepare database
+        working-directory: redmine
+        run: |
+          bundle exec rake db:create db:migrate
+          bundle exec rake redmine:plugins:migrate
+
+      - name: RSpec
+        working-directory: redmine
+        run: |
+          bundle exec ruby -e 'load Gem.bin_path("rspec-core", "rspec")' -- \
+            -I plugins/${PLUGIN}/spec plugins/${PLUGIN}/spec
