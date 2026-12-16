@@ -2,7 +2,7 @@
 #
 # Runs the plugin's own tests: minitest (test/**/*_test.rb, without system/ and
 # ui/, all in one process the way Redmine's rake task loads them) and rspec
-# (spec/). Run ./.codex/test_setup.sh first.
+# (spec/ and test/spec/). Run ./.codex/test_setup.sh first.
 #
 #   ./.codex/test_plugin.sh                 # everything
 #   ./.codex/test_plugin.sh test/unit/x_test.rb spec/models/y_spec.rb
@@ -29,6 +29,7 @@ specs=()
 for arg in "$@"; do
   case "$arg" in
     --system) system=1 ;;
+    test/spec/*) specs+=("$P/$arg") ;;
     test/*)   minitest+=("$P/$arg") ;;
     spec/*)   specs+=("$P/$arg") ;;
     *) echo "ERROR: unknown argument '$arg'" >&2; exit 2 ;;
@@ -42,6 +43,7 @@ if [ ${#minitest[@]} -eq 0 ] && [ ${#specs[@]} -eq 0 ]; then
     mapfile -t minitest < <(cd "$REDMINE_DIR" && find "$P/test" -name '*_test.rb' "${filter[@]}" | sort)
   fi
   [ -d "$REDMINE_DIR/$P/spec" ] && specs=("$P/spec")
+  [ -d "$REDMINE_DIR/$P/test/spec" ] && specs+=("$P/test/spec")
 fi
 
 status=0

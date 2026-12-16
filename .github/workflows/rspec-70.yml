@@ -83,5 +83,6 @@ jobs:
         run: |
           mkdir -p tmp/test-results
           bundle exec rspec plugins/$(basename "$GITHUB_WORKSPACE")/spec \
+            plugins/$(basename "$GITHUB_WORKSPACE")/test/spec \
             --format progress
         working-directory: redmine
