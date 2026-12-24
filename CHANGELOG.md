@@ -168,3 +168,8 @@
   to the item cancels it. A core submenu item (`li.folder`, not ours) still
   closes the panel immediately, because the panel (z-index 10000) sits where
   that submenu opens. Scenario steps 7a to 7e in `test/e2e/wizard_menu.mjs`.
+* **A closed project no longer shows an empty Settings page to whoever may edit
+  the project.** `:manage_project_custom_field_configuration` is a read
+  permission and mapped `projects/settings`, which made that page a read action
+  for every role. The permission no longer maps it; the page opens for whoever
+  sees the tab there, in a closed project as well. No migration, no setting.

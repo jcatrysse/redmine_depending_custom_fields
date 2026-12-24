@@ -23,18 +23,15 @@ end
 # inside a project_module block) so administrators always have access; admins
 # pass allowed_to? unconditionally. read: true keeps the tab/overview/audit
 # reachable on closed/archived projects — the read/write boundary is enforced
-# by the controller's require_active_project guard. require: :member prevents
+# by the controller's require_active_project guard. The settings page itself is
+# opened by Patches::UserPatch, not mapped here. require: :member prevents
 # granting it to the Non member / Anonymous roles. See Permissions Spec §4.
 Redmine::AccessControl.map do |map|
   map.permission :manage_project_custom_field_configuration,
                  { project_custom_field_configuration:
                      %i[index show add_value rename_value remove_value
                         reorder_values update_enumerations set_default_value
-                        edit_dependencies update_dependencies audit],
-                   # Grant access to the project settings page itself so a
-                   # permission holder can reach the tab (mirrors how core
-                   # settings-tab permissions list projects/settings).
-                   projects: %i[settings] },
+                        edit_dependencies update_dependencies audit] },
                  require: :member,
                  read: true
 end
@@ -59,6 +56,7 @@ CustomField.safe_attributes(
 Query
 QueryCustomFieldColumn.prepend RedmineDependingCustomFields::Patches::QueryCustomFieldColumnPatch
 CustomField.prepend RedmineDependingCustomFields::Patches::CustomFieldPatch
+User.prepend RedmineDependingCustomFields::Patches::UserPatch
 # The issue context menu controller was namespaced in Redmine 7.0
 # (ContextMenus::IssuesController#index); Redmine 5.x/6.x used the flat
 # ContextMenusController#issues. Prepend onto whichever the running version

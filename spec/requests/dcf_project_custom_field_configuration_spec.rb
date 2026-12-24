@@ -68,6 +68,43 @@ RSpec.describe 'Project custom field configuration', type: :request do
       expect(response).to have_http_status(:ok)
     end
 
+    it 'opens the settings on this tab alone for a permission holder and an admin' do
+      [dcf_manager(closed), dcf_admin].each do |user|
+        as(user)
+        get settings_project_path(closed)
+        expect(response).to have_http_status(:ok)
+        tabs = Nokogiri::HTML(response.body).css('#content div.tabs a[id^="tab-"]').map { |a| a['id'] }
+        expect(tabs).to eq(['tab-custom_field_configuration'])
+        expect(response.body).to include(%(class="settings selected"))
+      end
+    end
+
+    # read: true on the permission made projects#settings a read action for
+    # every role: a Settings page without a single tab.
+    it 'offers no settings to a member who may only edit the project' do
+      user = dcf_create_user('closed-editor')
+      dcf_add_member(user, closed, dcf_create_role(permissions: [:edit_project, :manage_members]))
+      as(user)
+
+      get project_path(closed)
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(settings_project_path(closed))
+
+      get settings_project_path(closed)
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it 'keeps the settings page closed to a non-member and in an archived project' do
+      as(dcf_create_user('closed-outsider'))
+      get settings_project_path(closed)
+      expect(response).to have_http_status(:forbidden)
+
+      archived = dcf_create_project(name: 'Archived', status: :archived)
+      as(dcf_manager(archived))
+      get settings_project_path(archived)
+      expect(response).to have_http_status(:forbidden)
+    end
+
     it 'forbids write actions with error_project_archived' do
       as(dcf_manager(closed))
       post custom_field_configuration_add_value_path(closed, field), params: { value: 'C' }
