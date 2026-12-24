@@ -10,10 +10,10 @@ RSpec.describe DependingCustomFieldsApiController, type: :controller do
       @cf2 = CustomField.create!(name: 'Field 2', field_format: 'list', type: 'IssueCustomField', possible_values: ['b'])
     end
 
-    def count_queries
+    def count_queries(on: '')
       queries = 0
       callback = lambda do |*_, payload|
-        next if payload[:name] =~ /SCHEMA|CACHE/
+        next if payload[:name] =~ /SCHEMA|CACHE/ || payload[:sql].exclude?(on)
         queries += 1
       end
       ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
@@ -22,9 +22,21 @@ RSpec.describe DependingCustomFieldsApiController, type: :controller do
       queries
     end
 
+    # On the custom field tables: other plugins add queries of their own to a request.
     it 'limits the number of queries when returning multiple fields' do
-      query_count = count_queries { get :index }
-      expect(query_count).to be <= 7
+      expect(count_queries(on: 'custom_field') { get :index }).to be_between(1, 5)
+    end
+
+    it 'does not query more when returning more fields' do
+      get :index # fills the caches a first request fills
+      for_two = count_queries { get :index }
+      3.times do |i|
+        CustomField.create!(name: "More #{i}", field_format: 'list', type: 'IssueCustomField', possible_values: ['a'])
+      end
+      for_five = count_queries { get :index }
+
+      expect(response.parsed_body.size).to eq(5)
+      expect(for_five).to eq(for_two)
     end
   end
 
