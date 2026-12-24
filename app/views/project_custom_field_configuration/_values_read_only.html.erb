@@ -1,0 +1,43 @@
+<%# The values of a field in a closed project: the same data as the form of
+    show.html.erb, without a control the server would refuse. %>
+<% rows = @enumerations || @list_values %>
+<% usage = @show_usage && @list_values %>
+<% if rows.empty? %>
+  <p class="nodata"><%= l(:text_no_values) %></p>
+<% else %>
+  <table class="list dcf-values">
+    <thead>
+      <tr>
+        <th><%= l(:label_dcf_value) %></th>
+        <% if @enumerations %>
+          <th><%= l(:field_active) %></th>
+        <% end %>
+        <% if usage %>
+          <th><%= l(:label_usage_this_project) %></th>
+          <th><%= l(:label_usage_other_projects) %></th>
+          <th><%= l(:label_dependency_references) %></th>
+        <% end %>
+      </tr>
+    </thead>
+    <tbody>
+      <% rows.each do |row| %>
+        <tr>
+          <td class="name"><%= row %></td>
+          <% if @enumerations %>
+            <td><%= checked_image(row.active?) %></td>
+          <% end %>
+          <% if usage %>
+            <td><%= RedmineDependingCustomFields::UsageCalculator.usage_here(@field, row, @project) %></td>
+            <td><%= RedmineDependingCustomFields::UsageCalculator.usage_other(@field, row, @project) %></td>
+            <td><%= RedmineDependingCustomFields::UsageCalculator.own_dep_refs(@field, row) +
+                    RedmineDependingCustomFields::UsageCalculator.parent_key_refs(@field, row) %></td>
+          <% end %>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% end %>
+<% if @field.parent_custom_field_id.blank? %>
+  <% default = rows.find { |row| (@enumerations ? row.id : row).to_s == @field.default_value.to_s } %>
+  <p><%= l(:label_dcf_default) %>: <%= default || l(:text_dcf_no_default) %></p>
+<% end %>

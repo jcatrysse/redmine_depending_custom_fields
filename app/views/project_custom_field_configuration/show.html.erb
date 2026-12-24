@@ -12,7 +12,7 @@
   <%= link_to l(:button_back), settings_project_path(@project, tab: 'custom_field_configuration'),
               class: 'icon icon-cancel' %>
   <% if @dependency_capable %>
-    <%= link_to l(:label_custom_field_dependencies),
+    <%= link_to dcf_dependencies_label(@project),
                 custom_field_configuration_field_dependencies_path(@project, @field),
                 class: 'icon icon-list' %>
   <% end %>
@@ -20,7 +20,7 @@
 
 <h2><%= h(@field.name) %> <em class="info">(<%= dcf_format_label(@field) %>)</em></h2>
 
-<% unless scope == :project %>
+<% unless scope == :project || !@project.active? %>
   <div class="flash warning">
     <%= scope == :global ? l(:text_global_field_warning) : l(:text_shared_field_warning) %>
   </div>
@@ -32,7 +32,10 @@
 <% end %>
 
 <div class="box">
-  <% if enum_family %>
+  <div class="autoscroll">
+  <% if !@project.active? %>
+    <%= render partial: 'values_read_only' %>
+  <% elsif enum_family %>
     <% if @enumerations.empty? %>
       <p class="nodata"><%= l(:text_no_values) %></p>
     <% else %>
@@ -130,11 +133,12 @@
       </table>
     <% end %>
   <% end %>
+  </div>
 
   <%# The list family still reorders by submitting a drag straight away, so it
       needs the separate target form. The enumeration table stages positions in
       its own batch form instead. %>
-  <%= render partial: 'reorder_form' if !enum_family && row_ids.length > 1 %>
+  <%= render partial: 'reorder_form' if @project.active? && !enum_family && row_ids.length > 1 %>
 
   <p>
     <% unless @show_usage || enum_family %>
@@ -145,7 +149,7 @@
   </p>
 </div>
 
-<% if @field.parent_custom_field_id.blank? %>
+<% if @project.active? && @field.parent_custom_field_id.blank? %>
   <fieldset class="box">
     <legend><%= l(:label_dcf_default_value) %></legend>
     <%= form_tag(custom_field_configuration_set_default_value_path(@project, @field), method: :patch) do %>
@@ -164,18 +168,20 @@
   </fieldset>
 <% end %>
 
-<fieldset class="box">
-  <legend><%= l(:label_add_value) %></legend>
-  <%= form_tag(custom_field_configuration_add_value_path(@project, @field), method: :post) do %>
-    <%= hidden_field_tag :state_hash, @state_hash %>
-    <p>
-      <label><%= l(:label_dcf_value) %></label>
-      <%= text_field_tag :value, nil, size: 30 %>
-      <% unless enum_family %>
-        <label><%= l(:label_dcf_position) %></label>
-        <%= number_field_tag :position, nil, min: 0, size: 3 %>
-      <% end %>
-      <%= submit_tag l(:button_add) %>
-    </p>
-  <% end %>
-</fieldset>
+<% if @project.active? %>
+  <fieldset class="box">
+    <legend><%= l(:label_add_value) %></legend>
+    <%= form_tag(custom_field_configuration_add_value_path(@project, @field), method: :post) do %>
+      <%= hidden_field_tag :state_hash, @state_hash %>
+      <p>
+        <label><%= l(:label_dcf_value) %></label>
+        <%= text_field_tag :value, nil, size: 30 %>
+        <% unless enum_family %>
+          <label><%= l(:label_dcf_position) %></label>
+          <%= number_field_tag :position, nil, min: 0, size: 3 %>
+        <% end %>
+        <%= submit_tag l(:button_add) %>
+      </p>
+    <% end %>
+  </fieldset>
+<% end %>

@@ -68,13 +68,21 @@ RSpec.describe 'Project custom field configuration', type: :request do
       expect(response).to have_http_status(:ok)
     end
 
-    it 'opens the settings on this tab alone for a permission holder and an admin' do
+    it 'opens the settings on this tab and no core tab for a permission holder and an admin' do
+      field
+      core_tabs = %w[info members issues versions categories repositories boards activities]
+                  .map { |name| "tab-#{name}" }
       [dcf_manager(closed), dcf_admin].each do |user|
         as(user)
         get settings_project_path(closed)
         expect(response).to have_http_status(:ok)
         tabs = Nokogiri::HTML(response.body).css('#content div.tabs a[id^="tab-"]').map { |a| a['id'] }
-        expect(tabs).to eq(['tab-custom_field_configuration'])
+        buttons = Nokogiri::HTML(response.body).css('table.dcf-config-fields td.buttons a').map(&:text)
+        expect(buttons).to include(I18n.t(:label_dcf_values))
+        expect(buttons).not_to include(I18n.t(:label_custom_field_values))
+        # other plugins may add their own tab
+        expect(tabs).to include('tab-custom_field_configuration')
+        expect(tabs & core_tabs).to be_empty
         expect(response.body).to include(%(class="settings selected"))
       end
     end
@@ -103,6 +111,67 @@ RSpec.describe 'Project custom field configuration', type: :request do
       as(dcf_manager(archived))
       get settings_project_path(archived)
       expect(response).to have_http_status(:forbidden)
+    end
+
+    # The server refuses every change in a closed project, so the page offers none.
+    def controls
+      Nokogiri::HTML(response.body)
+              .css('#content form, #content input:not([disabled]), #content select:not([disabled]), ' \
+                   '#content a[data-method], #content .sort-handle')
+    end
+
+    it 'shows the values of a list field without a form' do
+      field.update!(default_value: 'B')
+      [dcf_manager(closed), dcf_admin].each do |user|
+        as(user)
+        get custom_field_configuration_field_path(closed, field, show_usage: 1)
+        expect(response).to have_http_status(:ok)
+        page = Nokogiri::HTML(response.body)
+        expect(page.css('table.dcf-values tbody tr td:first-child').map(&:text)).to eq(%w[A B])
+        expect(page.css('table.dcf-values thead th').size).to eq(4)
+        expect(page.at_css('#content').text).to include("#{I18n.t(:label_dcf_default)}: B")
+        expect(controls).to be_empty
+      end
+    end
+
+    it 'says so when a field has no default' do
+      as(dcf_manager(closed))
+      get custom_field_configuration_field_path(closed, field)
+      expect(Nokogiri::HTML(response.body).at_css('#content').text)
+        .to include("#{I18n.t(:label_dcf_default)}: #{I18n.t(:text_dcf_no_default)}")
+    end
+
+    it 'shows the values of an enumeration field without a form' do
+      enum = dcf_enum_field(names: %w[X Y])
+      enum.enumerations.find_by!(name: 'Y').update!(active: false)
+      as(dcf_manager(closed))
+      get custom_field_configuration_field_path(closed, enum)
+      expect(response).to have_http_status(:ok)
+      rows = Nokogiri::HTML(response.body).css('table.dcf-values tbody tr')
+      expect(rows.map { |row| row.at_css('td').text }).to eq(%w[X Y])
+      expect(rows.map { |row| row.css('.icon-checked').size }).to eq([1, 0])
+      expect(controls).to be_empty
+    end
+
+    it 'shows the dependencies of a field without an active control' do
+      parent = dcf_list_field(values: %w[P Q])
+      child = dcf_list_field(format: 'depending_list', values: %w[A B], parent: parent)
+      dcf_set_dependencies(child, value_dependencies: { 'P' => %w[A] })
+      as(dcf_manager(closed))
+      get custom_field_configuration_field_dependencies_path(closed, child)
+      expect(response).to have_http_status(:ok)
+      page = Nokogiri::HTML(response.body)
+      expect(page.css('input[type=checkbox][checked][disabled]').pluck('value')).to eq(%w[A])
+      expect(page.css('#content input[type=submit]')).to be_empty
+      expect(page.at_css('#content h2').text).to include("(#{I18n.t(:label_dcf_dependencies)})")
+      expect(page.at_css('#content').text).not_to include(I18n.t(:text_dependency_matrix_help))
+      expect(page.css('#content input[type=checkbox]:not([disabled]), #content select:not([disabled])')).to be_empty
+    end
+
+    it 'keeps the forms in an open project' do
+      as(dcf_manager(project))
+      get custom_field_configuration_field_path(project, field)
+      expect(controls).not_to be_empty
     end
 
     it 'forbids write actions with error_project_archived' do

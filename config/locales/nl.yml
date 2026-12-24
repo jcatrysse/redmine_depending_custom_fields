@@ -16,6 +16,7 @@ nl:
   label_project_custom_field_configuration: "Configuratie aangepaste velden"
   label_custom_field_values: "Waarden beheren"
   label_custom_field_dependencies: "Afhankelijkheden bewerken"
+  label_dcf_dependencies: "Afhankelijkheden"
   label_custom_field_config_audit: "Wijzigingslogboek"
   label_custom_field_config_audit_global: "Audit van configuratie aangepaste velden (alle projecten)"
   label_scope_global: "Globaal"

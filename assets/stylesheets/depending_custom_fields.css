@@ -122,6 +122,9 @@
 .dcf-status-neutral { color: #555; }
 .dcf-inline-form { display: inline; }
 .dcf-dependencies-matrix td.center { text-align: center; }
+@media screen and (max-width: 899px) {
+  .dcf-config-overview > .autoscroll { clear: both; }
+}
 /* Drag handle is only useful once the sortable is initialised, so it stays
    hidden until the JS enables it rather than sitting there inert. Icon and
    cursor come from core .icon-sort-handle. */

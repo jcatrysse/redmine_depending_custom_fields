@@ -16,6 +16,7 @@ fr:
   label_project_custom_field_configuration: "Configuration des champs personnalisés"
   label_custom_field_values: "Gérer les valeurs"
   label_custom_field_dependencies: "Modifier les dépendances"
+  label_dcf_dependencies: "Dépendances"
   label_custom_field_config_audit: "Journal des modifications"
   label_custom_field_config_audit_global: "Audit de la configuration des champs personnalisés (tous les projets)"
   label_scope_global: "Global"

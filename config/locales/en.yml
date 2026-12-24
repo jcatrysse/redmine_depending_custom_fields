@@ -16,6 +16,7 @@ en:
   label_project_custom_field_configuration: "Custom field configuration"
   label_custom_field_values: "Manage values"
   label_custom_field_dependencies: "Edit dependencies"
+  label_dcf_dependencies: "Dependencies"
   label_custom_field_config_audit: "Audit log"
   label_custom_field_config_audit_global: "Custom field configuration audit (all projects)"
   label_scope_global: "Global"

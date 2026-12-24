@@ -16,6 +16,7 @@ de:
   label_project_custom_field_configuration: "Konfiguration benutzerdefinierter Felder"
   label_custom_field_values: "Werte verwalten"
   label_custom_field_dependencies: "Abhängigkeiten bearbeiten"
+  label_dcf_dependencies: "Abhängigkeiten"
   label_custom_field_config_audit: "Änderungsprotokoll"
   label_custom_field_config_audit_global: "Audit der benutzerdefinierten Feldkonfiguration (alle Projekte)"
   label_scope_global: "Global"

@@ -6,6 +6,15 @@ module ProjectCustomFieldConfigurationHelper
     RedmineDependingCustomFields::FieldRelevance.relevant_fields(project)
   end
 
+  # A closed project shows the values and the dependencies, and changes neither.
+  def dcf_values_label(project)
+    project.active? ? l(:label_custom_field_values) : l(:label_dcf_values)
+  end
+
+  def dcf_dependencies_label(project)
+    project.active? ? l(:label_custom_field_dependencies) : l(:label_dcf_dependencies)
+  end
+
   def dcf_dependency_capable?(field)
     RedmineDependingCustomFields::FieldRelevance.dependency_capable?(field)
   end

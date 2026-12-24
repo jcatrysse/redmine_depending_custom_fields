@@ -173,3 +173,8 @@
   permission and mapped `projects/settings`, which made that page a read action
   for every role. The permission no longer maps it; the page opens for whoever
   sees the tab there, in a closed project as well. No migration, no setting.
+* **The pages of a field offer no change in a closed project.** They showed the
+  forms, which the server refused on saving. The values, the default and the
+  dependencies are still shown. No migration, no setting.
+* On a narrow screen the table of the project settings tab and the values of a
+  field scroll in their box, as core's wide lists do.
