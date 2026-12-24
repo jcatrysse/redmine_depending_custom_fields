@@ -729,6 +729,7 @@ RSpec.describe 'Project custom field configuration', type: :request do
   # --- Empty state (T-UI-5) ----------------------------------------------
   describe 'empty overview' do
     it 'renders the empty state when no fields are manageable' do
+      CustomField.delete_all # the fixtures of another suite may still be in the database
       as(dcf_admin)
       get settings_project_path(project)
       expect(response.body).to include(I18n.t(:text_no_manageable_custom_fields))
