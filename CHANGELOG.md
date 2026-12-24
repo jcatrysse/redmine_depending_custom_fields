@@ -178,3 +178,6 @@
   dependencies are still shown. No migration, no setting.
 * On a narrow screen the table of the project settings tab and the values of a
   field scroll in their box, as core's wide lists do.
+* The pages of a field, its dependencies and the audit log keep Settings marked
+  in the project menu, and their title leads back to the settings tab. The
+  audit log scrolls sideways on a narrow screen.

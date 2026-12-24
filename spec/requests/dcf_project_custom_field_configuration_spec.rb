@@ -163,9 +163,25 @@ RSpec.describe 'Project custom field configuration', type: :request do
       page = Nokogiri::HTML(response.body)
       expect(page.css('input[type=checkbox][checked][disabled]').pluck('value')).to eq(%w[A])
       expect(page.css('#content input[type=submit]')).to be_empty
-      expect(page.at_css('#content h2').text).to include("(#{I18n.t(:label_dcf_dependencies)})")
+      expect(page.at_css('#content h2').text).to end_with("» #{I18n.t(:label_dcf_dependencies)}")
       expect(page.at_css('#content').text).not_to include(I18n.t(:text_dependency_matrix_help))
       expect(page.css('#content input[type=checkbox]:not([disabled]), #content select:not([disabled])')).to be_empty
+    end
+
+    it 'leads from every page back to the settings tab and keeps Settings marked' do
+      tab = settings_project_path(project, tab: 'custom_field_configuration')
+      child = dcf_list_field(format: 'depending_list', name: 'Shade', values: %w[A B], parent: field)
+      as(dcf_manager(project))
+      { custom_field_configuration_field_path(project, child) => [tab],
+        custom_field_configuration_field_dependencies_path(project, child) =>
+          [tab, custom_field_configuration_field_path(project, child)],
+        custom_field_configuration_audit_path(project) => [tab] }.each do |path, crumbs|
+        get path
+        page = Nokogiri::HTML(response.body)
+        expect(page.css('#content h2 a').pluck('href')).to eq(crumbs), path
+        expect(page.at_css('#main-menu a.settings')['class']).to include('selected'), path
+        expect(page.at_css('title').text).to include(I18n.t(:label_project_custom_field_configuration)), path
+      end
     end
 
     it 'keeps the forms in an open project' do

@@ -6,6 +6,11 @@ module ProjectCustomFieldConfigurationHelper
     RedmineDependingCustomFields::FieldRelevance.relevant_fields(project)
   end
 
+  # The first part of every page title: the way back to the settings tab.
+  def dcf_configuration_crumb(project)
+    [l(:label_project_custom_field_configuration), settings_project_path(project, tab: 'custom_field_configuration')]
+  end
+
   # A closed project shows the values and the dependencies, and changes neither.
   def dcf_values_label(project)
     project.active? ? l(:label_custom_field_values) : l(:label_dcf_values)

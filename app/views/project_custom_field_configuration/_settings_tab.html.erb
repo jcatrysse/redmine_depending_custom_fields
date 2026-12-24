@@ -24,7 +24,7 @@
         <tbody>
           <% fields.each do |field| %>
             <tr>
-              <td><%= link_to field.name, custom_field_configuration_field_path(@project, field) %></td>
+              <td class="name"><%= link_to field.name, custom_field_configuration_field_path(@project, field) %></td>
               <td><%= dcf_format_label(field) %></td>
               <td><%= dcf_scope_badge(field, @project) %></td>
               <td><%= dcf_project_usage_count(field) %></td>

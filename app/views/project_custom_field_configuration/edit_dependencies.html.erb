@@ -3,7 +3,9 @@
               class: 'icon icon-cancel' %>
 </div>
 
-<h2><%= h(@field.name) %> <em class="info">(<%= dcf_dependencies_label(@project) %>)</em></h2>
+<%= title dcf_configuration_crumb(@project),
+          [@field.name, custom_field_configuration_field_path(@project, @field)],
+          dcf_dependencies_label(@project) %>
 
 <% if @parent %>
   <p class="info"><%= l(:field_parent_custom_field_id) %>: <strong><%= h(@parent.name) %></strong></p>

@@ -5,6 +5,8 @@
 class ProjectCustomFieldConfigurationController < ApplicationController
   helper :project_custom_field_configuration
 
+  menu_item :settings
+
   before_action :find_project
   before_action :authorize
   before_action :ensure_audit_table

@@ -3,11 +3,12 @@
               class: 'icon icon-cancel' %>
 </div>
 
-<h2><%= l(:label_custom_field_config_audit) %></h2>
+<%= title dcf_configuration_crumb(@project), l(:label_custom_field_config_audit) %>
 
 <% if @events.empty? %>
   <p class="nodata"><%= l(:text_no_audit_events) %></p>
 <% else %>
+  <div class="autoscroll">
   <table class="list dcf-audit-list">
     <thead>
       <tr>
@@ -32,5 +33,6 @@
       <% end %>
     </tbody>
   </table>
+  </div>
   <span class="pagination"><%= pagination_links_full @paginator %></span>
 <% end %>

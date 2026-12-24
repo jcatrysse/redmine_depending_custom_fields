@@ -18,7 +18,7 @@
   <% end %>
 </div>
 
-<h2><%= h(@field.name) %> <em class="info">(<%= dcf_format_label(@field) %>)</em></h2>
+<%= title dcf_configuration_crumb(@project), "#{@field.name} (#{dcf_format_label(@field)})" %>
 
 <% unless scope == :project || !@project.active? %>
   <div class="flash warning">
