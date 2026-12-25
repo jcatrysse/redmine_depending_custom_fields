@@ -8,7 +8,10 @@ module RedmineDependingCustomFields
   class ExtendedUserFormat < Redmine::FieldFormat::UserFormat
     add 'extended_user'
     self.form_partial = 'custom_fields/formats/extended_user'
-    field_attributes :group_ids, :exclude_admins, :show_active, :show_registered, :show_locked
+    field_attributes :group_ids, :exclude_admins, :show_active, :show_registered, :show_locked, :value_check
+
+    # When the server checks a value: when it changes, or never.
+    VALUE_CHECKS = %w[changed never].freeze
 
     # Use User as target class so the field supports sorting and grouping
     def target_class
@@ -61,12 +64,17 @@ module RedmineDependingCustomFields
       options
     end
 
+    def value_check(custom_field)
+      VALUE_CHECKS.include?(custom_field.value_check) ? custom_field.value_check : 'changed'
+    end
+
     # A user that is added must be one the form offers. The stored ones stay
     # valid, also when the user is deleted since: Redmine's own check then
-    # refuses every other change to the custom fields.
+    # refuses every other change to the custom fields. A field can also be
+    # never checked.
     def validate_custom_value(custom_value)
       added = user_ids(custom_value.value) - user_ids(custom_value.value_was)
-      return [] if added.empty?
+      return [] if added.empty? || value_check(custom_value.custom_field) == 'never'
 
       options = possible_values_options(custom_value.custom_field, custom_value.customized)
       offered = options.reject { |_, _, heading| heading }.map { |_, id| id.to_s }

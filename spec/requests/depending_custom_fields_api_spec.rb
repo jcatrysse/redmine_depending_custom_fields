@@ -147,7 +147,8 @@ RSpec.describe "DependingCustomFields API", type: :request do
           exclude_admins: true,
           show_active: false,
           show_registered: true,
-          show_locked: false
+          show_locked: false,
+          value_check: "never"
         }
       }
 
@@ -172,6 +173,8 @@ RSpec.describe "DependingCustomFields API", type: :request do
       expect(cf["show_active"]).to eq(false)
       expect(cf["show_registered"]).to eq(true)
       expect(cf["show_locked"]).to eq(false)
+      expect(cf["value_check"]).to eq("never")
+      expect(CustomField.find(cf["id"]).value_check).to eq("never")
     end
   end
 
@@ -312,6 +315,7 @@ RSpec.describe "DependingCustomFields API", type: :request do
       expect(cf["show_active"]).to eq(true)
       expect(cf["show_registered"]).to eq(false)
       expect(cf["show_locked"]).to eq(true)
+      expect(cf["value_check"]).to eq("changed")
     end
   end
 

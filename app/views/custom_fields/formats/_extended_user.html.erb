@@ -38,4 +38,7 @@
     <%= l(:label_show_locked_users) %>
   </label>
 </p>
+<p>
+  <%= f.select :value_check, options_for_select(custom_field.format.class::VALUE_CHECKS.map { |mode| [l("label_value_check_#{mode}"), mode] }, custom_field.format.value_check(custom_field)) %>
+</p>
 <p><%= edit_tag_style_tag f %></p>

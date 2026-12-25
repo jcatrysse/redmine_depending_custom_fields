@@ -18,6 +18,8 @@ module RedmineDependingCustomFields
 
             user = Principal.detect_by_keyword(User.all, keyword)
             user ||= User.find_by_id(keyword.to_i) if keyword.match?(/\A\d+\z/)
+            next if user.nil? && cf.format.value_check(cf) == 'never'
+
             # an unknown user is kept as typed, so the validation refuses the row
             user ? user.id.to_s : keyword
           end.compact

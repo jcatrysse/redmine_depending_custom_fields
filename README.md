@@ -12,6 +12,8 @@ This plugin provides depending / cascading custom field formats for Redmine. Two
    - Choose to display active, registered and/or inactive users
    - Users are listed under headers for active, registered and inactive status in filters
    - Issue import recognizes extended user values by full name and id
+   - Choose when the server checks that the user is one the form offers: only
+     when the value changes (default), or never
 2. `Depending` or `Cascading` custom fields
    - Both for `lists` as `key/value` pairs
    - New formats `List (depending)` and `Key/Value list (depending)` allow defining parent/child relationships

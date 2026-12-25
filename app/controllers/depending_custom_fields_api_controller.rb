@@ -135,7 +135,7 @@ class DependingCustomFieldsApiController < ApplicationController
       :edit_tag_style, :is_for_all,
       :parent_custom_field_id,
       :hide_when_disabled,
-      :exclude_admins, :show_active, :show_registered, :show_locked,
+      :exclude_admins, :show_active, :show_registered, :show_locked, :value_check,
       possible_values: [],
       value_dependencies: {},
       default_value_dependencies: {},
@@ -233,6 +233,7 @@ class DependingCustomFieldsApiController < ApplicationController
       payload[:show_active] = cast_boolean(cf.show_active)
       payload[:show_registered] = cast_boolean(cf.show_registered)
       payload[:show_locked] = cast_boolean(cf.show_locked)
+      payload[:value_check] = cf.format.value_check(cf)
     end
 
     payload

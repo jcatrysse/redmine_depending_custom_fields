@@ -43,6 +43,7 @@ CustomField.safe_attributes(
   'show_active',
   'show_registered',
   'show_locked',
+  'value_check',
   'parent_custom_field_id',
   'value_dependencies',
   'default_value_dependencies',

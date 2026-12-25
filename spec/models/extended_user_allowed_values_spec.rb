@@ -86,6 +86,45 @@ RSpec.describe 'Allowed values of an extended user field' do
     end
   end
 
+  describe 'the setting that says when the server checks' do
+    let(:text) { IssueCustomField.create!(name: 'Text', field_format: 'string', is_for_all: true, trackers: [tracker]) }
+    let(:outside) { dcf_create_user("outside-#{SecureRandom.hex(3)}") }
+
+    # The queries for the users of the group, and the errors, when another field changes too
+    def save_with(issue, value)
+      queries = 0
+      count = ->(*, payload) { queries += 1 if payload[:sql].include?('groups_users') }
+      ActiveSupport::Notifications.subscribed(count, 'sql.active_record') do
+        issue.custom_field_values = { field.id.to_s => value, text.id.to_s => SecureRandom.hex(3) }
+        issue.save
+      end
+      [queries, issue.errors.full_messages]
+    end
+
+    def stored_issue(user)
+      text
+      issue = issue_with('')
+      issue.save!
+      CustomValue.where(customized: issue, custom_field: field).delete_all
+      CustomValue.create!(customized: issue, custom_field: field, value: user.id.to_s)
+      Issue.find(issue.id)
+    end
+
+    it 'runs no query for a value that does not change, by default' do
+      [nil, 'changed', 'unknown'].each do |mode|
+        field.update!(value_check: mode)
+        expect(save_with(stored_issue(offered), offered.id.to_s)).to eq([0, []]), mode.inspect
+        expect(save_with(stored_issue(outside), outside.id.to_s)).to eq([0, []]), mode.inspect
+        expect(save_with(stored_issue(offered), outside.id.to_s).last).to eq(refused), mode.inspect
+      end
+    end
+
+    it 'checks nothing, never' do
+      field.update!(value_check: 'never')
+      expect(save_with(stored_issue(offered), outside.id.to_s)).to eq([0, []])
+    end
+  end
+
   describe 'an import' do
     def imported(import, object)
       field_id = field.id
@@ -107,6 +146,13 @@ RSpec.describe 'Allowed values of an extended user field' do
       [offered.name, offered.login, offered.id.to_s].each do |text|
         expect(import.call(text).valid?).to be(true), text
       end
+    end
+
+    it 'leaves an unknown name empty when the field is never checked' do
+      field.update!(value_check: 'never')
+      import = imported(RedmineDependingCustomFields::Patches::IssueImportPatch, issue_with(''))
+      expect(import.call('Nobody Known').custom_field_value(field)).to be_blank
+      expect(import.call(offered.name).custom_field_value(field)).to eq(offered.id.to_s)
     end
 
     it 'looks the users of time entries up as well' do

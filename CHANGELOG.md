@@ -187,3 +187,6 @@
 * An issue whose extended user is deleted since can be changed again. A user
   that is added must still be one the form offers, through the form, bulk edit,
   the REST API and an import.
+* **An extended user field says when the server checks its value**: only when it
+  changes (the default, as before), or never. Also in the REST API as
+  `value_check`. No migration.
