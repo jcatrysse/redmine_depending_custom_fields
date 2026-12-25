@@ -61,6 +61,18 @@ module RedmineDependingCustomFields
       options
     end
 
+    # A user that is added must be one the form offers. The stored ones stay
+    # valid, also when the user is deleted since: Redmine's own check then
+    # refuses every other change to the custom fields.
+    def validate_custom_value(custom_value)
+      added = user_ids(custom_value.value) - user_ids(custom_value.value_was)
+      return [] if added.empty?
+
+      options = possible_values_options(custom_value.custom_field, custom_value.customized)
+      offered = options.reject { |_, _, heading| heading }.map { |_, id| id.to_s }
+      (added - offered).any? ? [::I18n.t('activerecord.errors.messages.inclusion')] : []
+    end
+
     def query_filter_values(custom_field, query)
       users = filtered_users(custom_field)
       show_active     = boolean(custom_field.show_active)
@@ -101,6 +113,10 @@ module RedmineDependingCustomFields
     end
 
     private
+
+    def user_ids(value)
+      Array.wrap(value).map(&:to_s).reject(&:blank?)
+    end
 
     def filtered_users(custom_field)
       users = User.all

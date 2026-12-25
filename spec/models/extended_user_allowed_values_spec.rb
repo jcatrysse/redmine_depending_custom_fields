@@ -1,0 +1,116 @@
+# frozen_string_literal: true
+
+require_relative '../rails_helper'
+
+# A user that is added must be one the form offers, whichever way it is saved.
+RSpec.describe 'Allowed values of an extended user field' do
+  include DcfConfigHelpers
+
+  let(:project) { dcf_create_project }
+  let(:tracker) do
+    status = IssueStatus.create!(name: "New-#{SecureRandom.hex(3)}")
+    Tracker.create!(name: "Task-#{SecureRandom.hex(3)}", default_status: status)
+  end
+  let(:group) { Group.create!(lastname: "Team-#{SecureRandom.hex(3)}") }
+  let(:offered) { member_of_group('offered') }
+  let(:field) { user_field }
+  let(:refused) { ['Expert is not included in the list'] }
+
+  before { I18n.locale = :en }
+
+  def member_of_group(login, attributes = {})
+    user = dcf_create_user("#{login}-#{SecureRandom.hex(3)}")
+    user.update_columns(attributes) if attributes.any?
+    group.users << user
+    user
+  end
+
+  def user_field(attributes = {})
+    IssueCustomField.create!({ name: 'Expert', field_format: 'extended_user', is_for_all: true, trackers: [tracker],
+                               group_ids: [group.id.to_s], show_active: true, exclude_admins: true }.merge(attributes))
+  end
+
+  def issue_with(value)
+    project.trackers = [tracker]
+    issue = Issue.new(project: project.reload, tracker: tracker, author: dcf_admin, subject: 'Pump',
+                      status: tracker.default_status, priority: IssuePriority.first || IssuePriority.create!(name: 'Low'))
+    issue.custom_field_values = { field.id.to_s => value }
+    issue
+  end
+
+  def errors_for(value)
+    issue = issue_with(value)
+    issue.valid?
+    issue.errors.full_messages
+  end
+
+  it 'accepts a user the form offers, and no user' do
+    expect(errors_for(offered.id.to_s)).to eq([])
+    expect(errors_for(offered.id)).to eq([])
+    expect(errors_for('')).to eq([])
+  end
+
+  it 'refuses every user the form does not offer' do
+    outside = dcf_create_user("outside-#{SecureRandom.hex(3)}")
+    locked = member_of_group('locked', status: User::STATUS_LOCKED)
+    admin = member_of_group('boss', admin: true)
+    [outside.id, locked.id, admin.id, 0, 999_999, '__group_active__', offered.name].each do |value|
+      expect(errors_for(value.to_s)).to eq(refused), value.to_s
+    end
+  end
+
+  it 'keeps a stored user who is locked or deleted since' do
+    issue = issue_with(offered.id.to_s)
+    issue.save!
+    note = IssueCustomField.create!(name: 'Note', field_format: 'string', is_for_all: true, trackers: [tracker])
+    [-> { offered.update_columns(status: User::STATUS_LOCKED) }, -> { User.where(id: offered.id).delete_all }].each do |change|
+      change.call
+      again = Issue.find(issue.id)
+      again.custom_field_values = { note.id.to_s => 'x', field.id.to_s => offered.id.to_s }
+      again.valid?
+      expect(again.errors.full_messages).to eq([])
+    end
+  end
+
+  it 'checks only the added users of a field with several' do
+    several = user_field(name: 'Experts', multiple: true)
+    issue = issue_with('')
+    issue.custom_field_values = { several.id.to_s => [offered.id.to_s] }
+    issue.save!
+    second = member_of_group('second')
+    offered.update_columns(status: User::STATUS_LOCKED)
+    [[second.id, true], [999_999, false]].each do |id, valid|
+      again = Issue.find(issue.id)
+      again.custom_field_values = { several.id.to_s => [offered.id.to_s, id.to_s] }
+      expect(again.valid?).to be(valid)
+    end
+  end
+
+  describe 'an import' do
+    def imported(import, object)
+      field_id = field.id
+      base = Class.new do
+        define_method(:build_object) { |_row, _item| object }
+        define_method(:row_value) { |row, key| key == "cf_#{field_id}" ? row : nil }
+      end
+      base.prepend(import)
+      ->(text) { base.new.build_object(text, nil) }
+    end
+
+    it 'refuses an unknown name and a number with text behind it' do
+      import = imported(RedmineDependingCustomFields::Patches::IssueImportPatch, issue_with(''))
+      ['Nobody Known', "#{offered.id} Main street", '999999'].each do |text|
+        issue = import.call(text)
+        issue.valid?
+        expect(issue.errors.full_messages).to eq(refused), text
+      end
+      [offered.name, offered.login, offered.id.to_s].each do |text|
+        expect(import.call(text).valid?).to be(true), text
+      end
+    end
+
+    it 'looks the users of time entries up as well' do
+      expect(TimeEntryImport.ancestors).to include(RedmineDependingCustomFields::Patches::IssueImportPatch)
+    end
+  end
+end

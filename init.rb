@@ -70,3 +70,4 @@ context_menu_controller =
   end
 context_menu_controller.prepend RedmineDependingCustomFields::Patches::ContextMenusControllerPatch
 IssueImport.prepend RedmineDependingCustomFields::Patches::IssueImportPatch
+TimeEntryImport.prepend RedmineDependingCustomFields::Patches::IssueImportPatch

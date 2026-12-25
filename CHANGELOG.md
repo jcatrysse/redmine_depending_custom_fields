@@ -181,3 +181,9 @@
 * The pages of a field, its dependencies and the audit log keep Settings marked
   in the project menu, and their title leads back to the settings tab. The
   audit log scrolls sideways on a narrow screen.
+* **An import names an unknown extended user instead of leaving the field
+  empty.** The row gets the error "is not included in the list". The import of
+  time entries looks extended users up as the import of issues does.
+* An issue whose extended user is deleted since can be changed again. A user
+  that is added must still be one the form offers, through the form, bulk edit,
+  the REST API and an import.

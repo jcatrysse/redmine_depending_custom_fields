@@ -17,8 +17,9 @@ module RedmineDependingCustomFields
             next if keyword.blank?
 
             user = Principal.detect_by_keyword(User.all, keyword)
-            user ||= User.find_by_id(keyword.to_i)
-            user&.id&.to_s
+            user ||= User.find_by_id(keyword.to_i) if keyword.match?(/\A\d+\z/)
+            # an unknown user is kept as typed, so the validation refuses the row
+            user ? user.id.to_s : keyword
           end.compact
 
           cfv.value = cf.multiple? ? users : users.first
