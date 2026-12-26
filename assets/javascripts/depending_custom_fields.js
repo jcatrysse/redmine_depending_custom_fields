@@ -483,7 +483,6 @@
                 childElement.dataset.dependingParentKey = parentKey;
 
                 syncHiddenInputs(childElement);
-                childElement.classList.add('depending-child');
                 childElement.dataset.dependingInitialized = '1';
 
                 if (!childElement.dataset.changeListener) {
