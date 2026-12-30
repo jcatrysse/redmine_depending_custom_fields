@@ -128,6 +128,8 @@
 
 ## Unreleased
 
+* **Bulk edit keeps the values of multiple depending fields.** Issues and time
+  entries. No migration, no setting.
 * **Fix HTTP 500 on Project → Settings next to plugins that prepend
   `project_settings_tabs`** (redmine_agile, redmine_contacts). The settings-tab
   patch used an `alias_method` chain; loaded after their prepend, the alias
