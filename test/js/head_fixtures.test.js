@@ -125,7 +125,8 @@ test('the runtime and the wizard read the texts of the head they are loaded afte
     pg.document.querySelector('#cf-wizard-container form')
       .dispatchEvent(new pg.window.Event('submit', { bubbles: true, cancelable: true }));
     await D.flush();
-    assert.deepEqual(alerts, [payload.saveFailed], locale);
+    assert.equal(pg.document.querySelector('#cf-wizard-container .cf-wizard-save-error').textContent, payload.saveFailed, locale);
+    assert.deepEqual(alerts, [], locale);
     assert.deepEqual(requests, ['GET'], locale);
     assert.equal(pg.document.querySelector('#cf-wizard-container .cf-wizard-cancel').textContent.length > 0, true);
     assert.deepEqual(pg.errors, [], locale);

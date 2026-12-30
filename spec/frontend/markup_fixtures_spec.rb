@@ -450,14 +450,15 @@ RSpec.describe 'Issue-form markup fixtures', type: :request do
     plain_form(page, 'time_entry', id: 'bulk_edit_form')
   end
 
-  # The root has a default value; the wizard still opens it on '(No change)'.
-  # The menu holds the entry only (wizard_entry); the body is the GET wizard
+  # The root has a default value; the wizard of an issue without values still
+  # opens it on '(No change)'. The menu holds the entry only (wizard_entry); the body is the GET wizard
   # response (wizard_body), the form that was inside the template before.
   def wizard_world
     world = fx_world
-    root, middle, leaf = fx_chain(world)
+    root = fx_chain(world).first
+    issue = fx_issue(world, {})
     root.update!(default_value: 'Beta')
-    [root, fx_issue(world, root => 'Alpha', middle => 'Ant', leaf => 'Cub')]
+    [root, issue]
   end
 
   def scenario_wizard_entry
@@ -728,7 +729,7 @@ RSpec.describe 'Issue-form markup fixtures', type: :request do
       end,
       'multi_checkbox' => ->(fragment) { expect(fragment.css('[data-dcf-blank]')).to be_empty },
       # Implicit labels and data-dcf-wizard-field, no data-field-id, every field
-      # on '(No change)' (the root has the default Beta); was a data-field-id on
+      # on '(No change)' (no stored value, the root has the default Beta); was a data-field-id on
       # every select. The fetched form (wizard_body) without the template around
       # it.
       'wizard_body' => lambda do |fragment|
@@ -749,6 +750,7 @@ RSpec.describe 'Issue-form markup fixtures', type: :request do
         expect(wrappers.size).to eq(3)
         wrappers.zip(selects).each do |wrapper, select|
           expect(wrapper['data-dcf-wizard-field']).to eq(select['name'][/\[(\d+)\]\z/, 1])
+          expect(wrapper['data-dcf-wizard-parent']).to eq(select['data-dcf-parent'].to_s)
           label = wrapper.at_css('> label.cf-wizard-label')
           expect(label['for']).to be_nil
           expect(label.at_css('> span.field-description')).not_to be_nil

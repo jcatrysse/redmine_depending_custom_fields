@@ -19,8 +19,8 @@ label.dcf-legacy-option { font-style: italic; }
 
 /* context menu wizard panel */
 .cf-wizard {
-  background: #fff;
-  border: 1px solid #bbb;
+  background: var(--m-surface, #fff); /* the menu colours of the Material theme */
+  border: 1px solid var(--m-line, #bbb);
   box-shadow: 2px 2px 4px rgba(0,0,0,0.25);
   padding: 6px;
   display: inline-block;
@@ -116,6 +116,17 @@ label.dcf-legacy-option { font-style: italic; }
 .cf-wizard .cf-wizard-error {
   margin: 4px 6px;
   white-space: nowrap;
+}
+
+/* The error of a save: as wide as the fields, one line per message. */
+.cf-wizard .cf-wizard-save-error {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin: 6px 0;
+  padding: 6px 8px;
+  font-size: 1em;
+  white-space: pre-line;
 }
 
 @media screen and (max-width: 899px) {

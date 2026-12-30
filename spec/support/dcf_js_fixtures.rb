@@ -29,7 +29,7 @@ module DcfJsFixtures
   ID_ATTRIBUTES = {
     'data-dcf-field' => CF, 'data-dcf-parent' => CF, 'data-dcf-locked-parent' => CF, 'data-parent-id' => CF,
     'data-field-id' => CF, 'data-dcf-editor-field-id' => CF, 'data-dcf-editor-parent-id' => CF,
-    'data-dcf-wizard-field' => CF
+    'data-dcf-wizard-field' => CF, 'data-dcf-wizard-parent' => CF
   }.freeze
   # Attributes whose JSON may hold enumeration ids (numbers or digit strings).
   # The mapping is the text of a JSON script element (JSON_SCRIPT, checked the

@@ -2,8 +2,8 @@
 // Assets/javascripts/context_menu_wizard.js with the runtime, on the generated
 // wizard fixture (rows W1..W6 and X6): every field opens on '(no change)' and
 // is initialised synchronously, the form posts to its own action resolved
-// against the page URL (same origin only), errors give a localized alert and
-// keep the wizard open, the wizard is scoped to its form, fields carry implicit
+// against the page URL (same origin only), errors are shown localized in the
+// wizard, which stays open, the wizard is scoped to its form, fields carry implicit
 // labels, and the observer watches child lists only. fetch and alert are
 // stubbed (jsdom has neither); location.reload() is reported by jsdom as a
 // navigation error. The menu holds the entry only (fixture wizard_entry); a
@@ -103,6 +103,9 @@ function submit(pg) {
   form.dispatchEvent(ev);
   return ev;
 }
+
+const errorBox = (pg) => pg.document.querySelector('#cf-wizard-container form > .cf-wizard-save-error[role="alert"]');
+const errorText = (pg) => (errorBox(pg) ? errorBox(pg).textContent : null);
 
 const bodyPairs = (pg, call) => Array.from(new pg.window.URLSearchParams(call.init.body).entries());
 const cfPairs = (pg, call) => bodyPairs(pg, call).filter(([k]) => k.includes('[custom_field_values]'));
@@ -271,7 +274,7 @@ test('W3 a cross-origin, scheme-changing, script, data, blank or missing action 
     submit(pg);
     await settle();
     assert.deepEqual(saves(pg), [], String(action));
-    assert.deepEqual(pg.log.alerts, [SAVE_FAILED], String(action));
+    assert.deepEqual([errorText(pg), pg.log.alerts], [SAVE_FAILED, []], String(action));
     assert.equal(container.style.display, 'block', String(action));
     assert.deepEqual(realErrors(pg), [], String(action));
   }
@@ -314,7 +317,7 @@ test('W4 errors: JSON errors joined, non-JSON and network failures localized, a 
       fire.choose(pg.window, D.byName(form, ROOT), 'Alpha');
       submit(pg);
       await settle();
-      assert.deepEqual(pg.log.alerts, [expected], String(expected));
+      assert.deepEqual([errorText(pg), pg.log.alerts], [expected, []], String(expected));
       assert.equal(container.style.display, 'block');
       assert.equal(pg.document.getElementById('cf-wizard-container').querySelector('form'), form, 'still open');
       assert.equal(D.byName(form, ROOT).value, 'Alpha', 'the choice is kept');
@@ -327,7 +330,7 @@ test('W4 errors: JSON errors joined, non-JSON and network failures localized, a 
   }
 });
 
-test('W4 the alert uses the saveFailed text of the dcf-i18n meta tag', async () => {
+test('W4 the error uses the saveFailed text of the dcf-i18n meta tag', async () => {
   const pg = await wizardPage({
     meta: { saveFailed: DE_SAVE_FAILED },
     respond: () => Promise.resolve({ ok: false, status: 500, redirected: false, json: () => Promise.reject(new SyntaxError('x')) })
@@ -335,13 +338,197 @@ test('W4 the alert uses the saveFailed text of the dcf-i18n meta tag', async () 
   await open(pg);
   submit(pg);
   await settle();
-  assert.deepEqual(pg.log.alerts, [`${DE_SAVE_FAILED} (500)`]);
+  assert.deepEqual([errorText(pg), pg.log.alerts], [`${DE_SAVE_FAILED} (500)`, []]);
   for (const meta of ['{', '[1]', '{"saveFailed":7}', '{"saveFailed":{"x":1}}']) {
     const bad = await wizardPage({ meta, form: F.tweak('wizard_body', (doc) => doc.querySelector('form').setAttribute('action', 'https://evil.example/')) });
     await open(bad);
     submit(bad);
     await settle();
-    assert.deepEqual(bad.log.alerts, [SAVE_FAILED], meta);
+    assert.deepEqual([errorText(bad), bad.log.alerts], [SAVE_FAILED, []], meta);
+  }
+});
+
+test('W4 a second save replaces the error, above the buttons; a choice made meanwhile is kept', async () => {
+  const answers = [['A is invalid'], ['B is invalid']];
+  const pg = await wizardPage({
+    respond: () => Promise.resolve({ ok: false, status: 422, redirected: false, json: () => Promise.resolve({ errors: answers.shift() }) })
+  });
+  const form = (await open(pg)).querySelector('form');
+  submit(pg);
+  await settle();
+  assert.equal(errorText(pg), 'A is invalid');
+  assert.equal(errorBox(pg).nextElementSibling, form.querySelector('.cf-actions'));
+  assert.ok(errorBox(pg).classList.contains('flash') && errorBox(pg).classList.contains('error'));
+  submit(pg);
+  assert.equal(errorText(pg), null, 'the old error goes when the save starts');
+  await settle();
+  assert.equal(form.querySelectorAll('.cf-wizard-save-error').length, 1);
+  assert.equal(errorText(pg), 'B is invalid');
+  assert.deepEqual(pg.log.alerts, []);
+});
+
+test('W4 a save that fails after the wizard was closed is still told, by an alert', async () => {
+  let answer = null;
+  const pg = await wizardPage({ respond: () => new Promise((resolve) => { answer = resolve; }) });
+  const container = await open(pg);
+  submit(pg);
+  container.querySelector('button.cf-wizard-cancel').click();
+  answer({ ok: false, status: 422, redirected: false, json: () => Promise.resolve({ errors: ['A is invalid'] }) });
+  await settle();
+  assert.deepEqual(pg.log.alerts, ['A is invalid']);
+});
+
+// ---- S rows: the body of one issue opens on its stored values --------------
+
+// The wizard_body fixture with the stored values of one issue.
+function storedBody(values, edit) {
+  return F.tweak('wizard_body', (doc) => {
+    Object.keys(values).forEach((name) => F.selectValues(doc.querySelector(`select[name="${name}"]`), values[name]));
+    if (edit) edit(doc);
+  });
+}
+
+// A user pick in a select: input, then change.
+function pick(pg, select, values) {
+  fire.setSelection(select, values);
+  select.dispatchEvent(new pg.window.Event('input', { bubbles: true }));
+  fire.change(pg.window, select);
+}
+
+const STORED = { [ROOT]: 'Alpha', [MIDDLE]: 'Ant', [LEAF]: 'Cub' };
+
+test('S1 one issue opens on its stored values, filtered by them, and a save without a choice posts no field', async () => {
+  const pg = await wizardPage({ form: storedBody(STORED) });
+  const form = (await open(pg)).querySelector('form');
+  const fields = [ROOT, MIDDLE, LEAF].map((name) => D.byName(form, name));
+  assert.deepEqual(fields.map((f) => f.value), ['Alpha', 'Ant', 'Cub']);
+  assert.deepEqual(fields.slice(1).map((f) => [D.state(f), D.hintText(f)]), [['ok', null], ['ok', null]]);
+  assert.deepEqual(D.disabled(fields[1]), ['Bee']);
+  submit(pg);
+  await settle();
+  assert.deepEqual(cfPairs(pg, saves(pg)[0]), []);
+});
+
+test('S2 only the changed field and the field that depends on it are posted', async () => {
+  const cases = [
+    [LEAF, 'Calf', [[LEAF, 'Calf']]],
+    [MIDDLE, 'Ape', [[MIDDLE, 'Ape'], [LEAF, '__none__']]],
+    [ROOT, 'Beta', [[ROOT, 'Beta'], [MIDDLE, ''], [LEAF, '']]],
+    [ROOT, '__none__', [[ROOT, '__none__'], [MIDDLE, '__none__'], [LEAF, '__none__']]]
+  ];
+  for (const [name, value, expected] of cases) {
+    const pg = await wizardPage({ form: storedBody(STORED) });
+    const form = (await open(pg)).querySelector('form');
+    pick(pg, D.byName(form, name), value);
+    submit(pg);
+    await settle();
+    assert.deepEqual(cfPairs(pg, saves(pg)[0]), expected, `${name} ${value}`);
+  }
+});
+
+test('S2 a parent put back to its value restores the dependent values, and nothing is posted', async () => {
+  const pg = await wizardPage({ form: storedBody(STORED) });
+  const form = (await open(pg)).querySelector('form');
+  pick(pg, D.byName(form, ROOT), 'Beta');
+  pick(pg, D.byName(form, ROOT), 'Alpha');
+  assert.deepEqual([D.byName(form, MIDDLE).value, D.byName(form, LEAF).value], ['Ant', 'Cub']);
+  submit(pg);
+  await settle();
+  assert.deepEqual(cfPairs(pg, saves(pg)[0]), []);
+});
+
+test('S2 a parent changed and put back does not post a dependent value, when another field changed', async () => {
+  const pg = await wizardPage({ form: storedBody(STORED) });
+  const form = (await open(pg)).querySelector('form');
+  pick(pg, D.byName(form, ROOT), 'Beta');
+  pick(pg, D.byName(form, ROOT), 'Alpha');
+  pick(pg, D.byName(form, LEAF), 'Calf');
+  submit(pg);
+  await settle();
+  assert.deepEqual(cfPairs(pg, saves(pg)[0]), [[LEAF, 'Calf']]);
+});
+
+test('S5 a wizard that ends outside the window moves back into it, on opening and with an error, never past its edge', async () => {
+  const pg = await wizardPage({ respond: () => Promise.resolve({ ok: false, status: 422, json: () => Promise.resolve({ errors: ['No'] }) }) });
+  const container = pg.document.getElementById('cf-wizard-container') || click(pg);
+  const height = pg.window.innerHeight;
+  Object.defineProperty(pg.document.documentElement, 'clientWidth', { value: 1000 });
+  let rect = { top: height - 100, bottom: height + 30, left: 640, right: 1040 };
+  container.getBoundingClientRect = () => rect;
+  await settle();
+  assert.deepEqual([container.style.top, container.style.left], [`${height - 130}px`, '600px']);
+  rect = { top: 20, bottom: height + 50, left: 30, right: 1100 };
+  submit(pg);
+  await settle();
+  assert.equal(errorText(pg), 'No');
+  assert.deepEqual([container.style.top, container.style.left], ['0px', '0px']);
+});
+
+// Ape and Ant allow no leaf here: the leaf opens on (none) and stays there when
+// the middle changes, and the clear its hint announces is posted.
+test('S2 a dependent field that stays on (none) is posted when its parent changed', async () => {
+  const body = storedBody({ [ROOT]: 'Alpha', [MIDDLE]: 'Ape' }, (doc) => {
+    const script = doc.querySelector('script[data-dcf-map-id$="9100003"]');
+    script.textContent = '{"Bee":["Colt"]}';
+  });
+  const pg = await wizardPage({ form: body });
+  const form = (await open(pg)).querySelector('form');
+  assert.equal(D.byName(form, LEAF).value, '__none__');
+  pick(pg, D.byName(form, MIDDLE), 'Ant');
+  assert.equal(D.byName(form, LEAF).value, '__none__');
+  submit(pg);
+  await settle();
+  assert.deepEqual(cfPairs(pg, saves(pg)[0]), [[MIDDLE, 'Ant'], [LEAF, '__none__']]);
+});
+
+test('S3 a stored value the parent does not allow opens on (no change) and is not posted as another value', async () => {
+  const pg = await wizardPage({ form: storedBody({ [ROOT]: 'Beta', [MIDDLE]: 'Ant' }) });
+  const form = (await open(pg)).querySelector('form');
+  assert.deepEqual([D.byName(form, ROOT).value, D.byName(form, MIDDLE).value], ['Beta', '']);
+  submit(pg);
+  await settle();
+  assert.deepEqual(cfPairs(pg, saves(pg)[0]), [[MIDDLE, ''], [LEAF, '']]);
+});
+
+function multiMiddle(values, edit) {
+  return storedBody({ [ROOT]: 'Alpha' }, (doc) => {
+    const select = doc.querySelector(`select[name="${MIDDLE}"]`);
+    select.multiple = true;
+    select.name = `${MIDDLE}[]`;
+    select.setAttribute('data-dcf-multiple', '1');
+    select.querySelector('option[value=""]').remove();
+    F.selectValues(select, values);
+    if (edit) edit(select);
+  });
+}
+
+test('S4 emptying a multiple field of one issue selects (none), which the next value takes away again', async () => {
+  const pg = await wizardPage({ form: multiMiddle(['Ant', 'Ape']) });
+  const form = (await open(pg)).querySelector('form');
+  const middle = D.byName(form, `${MIDDLE}[]`);
+  assert.deepEqual(D.selected(middle), ['Ant', 'Ape']);
+  pick(pg, middle, []);
+  assert.deepEqual(D.selected(middle), ['__none__']);
+  pick(pg, middle, ['__none__', 'Ape']);
+  assert.deepEqual(D.selected(middle), ['Ape']);
+  pick(pg, middle, []);
+  submit(pg);
+  await settle();
+  assert.deepEqual(cfPairs(pg, saves(pg)[0]).filter(([k]) => k === `${MIDDLE}[]`), [[`${MIDDLE}[]`, '__none__']]);
+});
+
+test('S4 a multiple field that opened empty, or has no (none), keeps nothing selected as no change', async () => {
+  const bodies = [multiMiddle([]), multiMiddle(['Ant'], (select) => select.querySelector('option[value="__none__"]').remove())];
+  for (const form0 of bodies) {
+    const pg = await wizardPage({ form: form0 });
+    const form = (await open(pg)).querySelector('form');
+    const middle = D.byName(form, `${MIDDLE}[]`);
+    pick(pg, middle, ['Ape']);
+    pick(pg, middle, []);
+    assert.deepEqual(D.selected(middle), []);
+    submit(pg);
+    await settle();
+    assert.deepEqual(cfPairs(pg, saves(pg)[0]).filter(([k]) => k === `${MIDDLE}[]`), []);
   }
 });
 

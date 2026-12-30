@@ -255,7 +255,7 @@ RSpec.describe 'Depending fields in the browser', type: :system do
     expect(issues.map { |issue| issue.reload.custom_field_value(child) }).to eq(%w[Ant Bee])
   end
 
-  it 'opens the wizard on (no change) and saves the chosen values' do
+  it 'opens the wizard on the values of the issue, not on a default, and saves the chosen values' do
     parent, child = pair
     parent.update!(default_value: 'Beta')
     issue = dcf_real_issue(project.reload, parent => 'Alpha', child => 'Ant')
@@ -268,9 +268,9 @@ RSpec.describe 'Depending fields in the browser', type: :system do
       expect(page).to have_css("label.cf-wizard-label select[name='issue[custom_field_values][#{parent.id}]']")
     end
     root_value = js("document.querySelector('#cf-wizard-container select[name=\"issue[custom_field_values][#{parent.id}]\"]').value")
-    expect(root_value).to eq('')
-    expect(js("document.querySelector('#cf-wizard-container select[name=\"issue[custom_field_values][#{child.id}]\"]').getAttribute('data-dcf-state')"))
-      .to eq('unfiltered')
+    expect(root_value).to eq('Alpha')
+    expect(js("document.querySelector('#cf-wizard-container select[name=\"issue[custom_field_values][#{child.id}]\"]').value"))
+      .to eq('Ant')
     within('#cf-wizard-container') do
       find("select[name='issue[custom_field_values][#{parent.id}]'] option[value='Beta']").select_option
       expect(page).to have_css("select[name='issue[custom_field_values][#{child.id}]'].dcf-auto-applied")

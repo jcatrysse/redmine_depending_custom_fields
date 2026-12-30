@@ -1,7 +1,8 @@
 // Context-menu wizard: opens the wizard of a li.cf-parent entry in
 // #cf-wizard-container (created on the first open), initialises it with the
 // runtime at once and posts the form to its own action, same origin only. Any
-// save error gives a localized alert and keeps the wizard open. Texts come from
+// save error is shown localized in the wizard, which stays open. A field that
+// still holds the value it opened with is not posted. Texts come from
 // <meta name="dcf-i18n">. the menu holds the entry only; a click shows a
 // loading text at once and fetches the body from the entry's data-wizard-url
 // (same origin only, GET, no-store), parses it inertly (DOMParser), imports its
@@ -32,6 +33,7 @@
   var FORM_SEL = 'form.cf-wizard-form';
   var STOPPED = ['mousedown', 'mouseup', 'click', 'contextmenu'];
   var JSON_TYPE = 'application/json';
+  var NONE = '__none__';
   var PREFETCH_DELAY = 150;
   var PREFETCH_MAX_AGE = 30000;
   var CLOSE_DELAY = 300; // ms the pointer may stray from the entry before the wizard closes
@@ -41,7 +43,8 @@
   var prefetches = new Map();
   // {container, item, menu, outside, onKey, onMenuHover, hoverTimer,
   //  cancelClose, trackPress, swallowClick, resetPress, watch, stopProp,
-  //  form, onSubmit, onCancel, cancel, abort}
+  //  form, opened (select => its values once initialised), onSubmit, onCancel,
+  //  cancel, abort}
   var current = null;
 
   // The text of key in the meta tag (a flat object of own strings), else the
@@ -238,7 +241,7 @@
     positionContainer(container, menu, item);
     container.style.display = 'block';
 
-    const state = { container, item, menu, form: null, onSubmit: null, onCancel: null, cancel: null, abort: null };
+    const state = { container, item, menu, form: null, opened: new Map(), onSubmit: null, onCancel: null, cancel: null, abort: null };
     // Leaving the entry for another menu element closes the wizard after a
     // short delay, so a diagonal move across the next entry on the way to it
     // does not. Entering the wizard or coming back over the entry cancels the
@@ -403,15 +406,18 @@
     if (api && typeof api.init === 'function') api.init(container);
     positionContainer(container, state.menu, state.item);
     container.style.display = 'block';
+    keepInSight(container);
 
     state.form = form;
+    Array.prototype.forEach.call(form.querySelectorAll('select'), s => state.opened.set(s, chosen(s)));
+    selectNone(state);
     state.onSubmit = e => {
       e.preventDefault();
-      submitForm(form).then(saved => {
-        if (saved) closeWizard(false);
-      }, () => {
-        window.alert(saveFailedText());
-      });
+      clearSaveError(form);
+      submitForm(state).then(error => {
+        if (error !== null) saveError(state, error);
+        else if (current === state) closeWizard(false);
+      }, () => saveError(state, saveFailedText()));
     };
     form.addEventListener('submit', state.onSubmit);
     state.cancel = form.querySelector('button.cf-wizard-cancel');
@@ -435,6 +441,16 @@
     container.style.position = 'absolute';
     container.style.top = (itemRect.top + window.scrollY) + 'px';
     container.style.left = (menuRect.right + window.scrollX + 2) + 'px';
+  }
+
+  // Moves a wizard that ends below or beside the window back into it, so its
+  // buttons are in sight.
+  function keepInSight(container) {
+    const rect = container.getBoundingClientRect();
+    const up = Math.min(rect.bottom - window.innerHeight, rect.top);
+    const back = Math.min(rect.right - document.documentElement.clientWidth, rect.left);
+    if (up > 0) container.style.top = (rect.top + window.scrollY - up) + 'px';
+    if (back > 0) container.style.left = (rect.left + window.scrollX - back) + 'px';
   }
 
   // Closes the wizard, drops a pending load and removes every listener;
@@ -504,36 +520,67 @@
     return url ? url.href : null;
   }
 
-  // Resolves true after a successful save (the page reloads), false after
-  // an error, which is alerted: the JSON errors of the server, else the
-  // localized text with the status. A followed redirect (an expired
-  // session) is no success.
-  function submitForm(form) {
-    const url = actionUrl(form);
-    if (!url) {
-      window.alert(saveFailedText());
-      return Promise.resolve(false);
-    }
-    const body = new URLSearchParams(new FormData(form)).toString();
+  function chosen(select) {
+    return Array.prototype.filter.call(select.options, o => o.selected).map(o => o.value).join('\n');
+  }
+
+  // Nothing selected in a multiple field means no change. One that opened with
+  // values and that the user empties (input is a user event only) gets
+  // '(none)' selected, which clears it, and loses that with the next value.
+  function selectNone(state) {
+    const ours = new Set();
+    state.form.addEventListener('input', e => {
+      const select = e.target;
+      if (!select.multiple || !state.opened.get(select)) return;
+      const none = Array.prototype.filter.call(select.options, o => o.value === NONE)[0];
+      if (!none) return;
+      const values = chosen(select);
+      if (!values) {
+        none.selected = true;
+        ours.add(select);
+      } else if (ours.has(select) && values !== NONE) {
+        none.selected = false;
+        ours.delete(select);
+      }
+    });
+  }
+
+  // The posted fields. A field that opened with a value and still has it is left
+  // out, unless its parent changed: a save never writes back a value that
+  // someone else changed meanwhile, or drops one that the list does not show.
+  function payload(state) {
+    const data = new FormData(state.form);
+    const wrapper = select => select.closest('[data-dcf-wizard-field]');
+    const changed = new Set();
+    state.opened.forEach((values, select) => {
+      if (chosen(select) !== values) changed.add(wrapper(select).getAttribute('data-dcf-wizard-field'));
+    });
+    state.opened.forEach((values, select) => {
+      const field = wrapper(select);
+      if (values && !changed.has(field.getAttribute('data-dcf-wizard-field')) &&
+          !changed.has(field.getAttribute('data-dcf-wizard-parent'))) data.delete(select.name);
+    });
+    return new URLSearchParams(data).toString();
+  }
+
+  // Resolves null after a successful save (the page reloads), else the text
+  // of the error: the JSON errors of the server, else the localized text with
+  // the status. A followed redirect (an expired session) is no success.
+  function submitForm(state) {
+    const url = actionUrl(state.form);
+    if (!url) return Promise.resolve(saveFailedText());
     return window.fetch(url, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest' },
-      body: body
+      body: payload(state)
     }).then(res => {
       if (res.ok && !res.redirected) {
         window.location.reload();
-        return true;
+        return null;
       }
-      if (res.ok) {
-        window.alert(saveFailedText());
-        return false;
-      }
-      return failure(res);
-    }, () => {
-      window.alert(saveFailedText());
-      return false;
-    });
+      return res.ok ? saveFailedText() : failure(res);
+    }, saveFailedText);
   }
 
   function failure(res) {
@@ -541,12 +588,29 @@
     const parse = typeof res.json === 'function' ? Promise.resolve().then(() => res.json()) : Promise.reject(new Error('no body'));
     return parse.then(data => {
       const errors = data && Array.isArray(data.errors) ? data.errors.filter(m => typeof m === 'string') : [];
-      window.alert(errors.length ? errors.join('\n') : withStatus());
-      return false;
-    }, () => {
-      window.alert(withStatus());
-      return false;
-    });
+      return errors.length ? errors.join('\n') : withStatus();
+    }, withStatus);
+  }
+
+  // The error of a save in the wizard, above its buttons, in core's error
+  // style. A wizard closed while it saved has no place left for it: an alert.
+  function saveError(state, error) {
+    if (current !== state) {
+      window.alert(error);
+      return;
+    }
+    clearSaveError(state.form);
+    const box = document.createElement('div');
+    box.className = 'flash error cf-wizard-save-error';
+    box.setAttribute('role', 'alert');
+    box.textContent = error;
+    state.form.insertBefore(box, state.form.querySelector('.cf-actions'));
+    keepInSight(state.container);
+  }
+
+  function clearSaveError(form) {
+    const box = form.querySelector('.cf-wizard-save-error');
+    if (box) box.remove();
   }
 
   // Core replaces the content of #context-menu: the added nodes are its

@@ -205,7 +205,8 @@ RSpec.describe 'Bulk updates of depending fields', type: :request do
 
       expect(options_of(select)).to eq([['', nil], ['a1', nil], ['a2', nil], ['b1', nil]])
       expect(values_of(template.at_css("select[name='issue[custom_field_values][#{leaf.id}]']")).first(2)).to eq(['', '__none__'])
-      expect(template.css('option[selected]')).to be_empty
+      # One issue opens on its values; was '(no change)' for one issue too.
+      expect(template.css('option[selected]').pluck('value')).to eq(%w[A a1 x1])
       expect(template.css('[data-dcf-required-none]')).to be_empty
     end
   end

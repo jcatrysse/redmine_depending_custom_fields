@@ -261,6 +261,58 @@ RSpec.describe 'Context menu wizard save', type: :request do
       end
     end
 
+    def selected(form)
+      form.css('select').map { |select| select.css('option[selected]').pluck('value') }
+    end
+
+    it 'opens the parent and its descendants of one issue on the stored values, and changes nothing when saved as is' do
+      issue = selection.first
+      form = wizard_form([issue])
+      expect(selected(form)).to eq([%w[A], %w[a1], %w[x1]])
+      stamp = issue.reload.updated_on
+
+      expect { post_entries(form, browser_entries(form)) }.not_to change(Journal, :count)
+      expect(response).to have_http_status(:ok)
+      issue.reload
+      expect([root, middle, leaf].map { |field| issue.custom_field_value(field) }).to eq(%w[A a1 x1])
+      expect(issue.updated_on).to eq(stamp)
+    end
+
+    it 'opens an empty field of one issue on (No change), whatever its default' do
+      issue = dcf_real_issue(project.reload, root => '', middle => '', leaf => '')
+      form = wizard_form([issue])
+      expect(selected(form)).to eq([[''], [''], ['']])
+
+      expect { post_entries(form, browser_entries(form)) }.not_to change(Journal, :count)
+      expect(issue.reload.custom_field_value(root)).to be_blank
+    end
+
+    it 'opens the fields of issues with different values on (No change), and changes nothing when saved as is' do
+      issues = [dcf_real_issue(project.reload, root => 'A', middle => 'a1', leaf => 'x1'),
+                dcf_real_issue(project.reload, root => 'B', middle => 'b1', leaf => 'y1')]
+      form = wizard_form(issues)
+      expect(selected(form)).to eq([[], [], []])
+
+      expect { post_entries(form, browser_entries(form)) }.not_to change(Journal, :count)
+      expect(issues.map { |issue| issue.reload.custom_field_value(root) }).to eq(%w[A B])
+      expect(issues.map { |issue| issue.reload.custom_field_value(middle) }).to eq(%w[a1 b1])
+    end
+
+    it 'opens a multiple field and an enumeration of one issue on the stored values' do
+      many = dcf_list_field(format: 'depending_list', values: %w[m1 m2 m3], parent: root, multiple: true)
+      dcf_set_dependencies(many, value_dependencies: { 'A' => %w[m1 m2 m3] })
+      enum = dcf_enum_field(names: %w[Low High])
+      enum_child = dcf_enum_field(format: 'depending_enumeration', names: %w[Minor Blocker], parent: enum)
+      high = enum.enumerations.detect { |e| e.name == 'High' }.id.to_s
+      blocker = enum_child.enumerations.detect { |e| e.name == 'Blocker' }.id.to_s
+      dcf_set_dependencies(enum_child, value_dependencies: { high => [blocker] })
+      issue = dcf_real_issue(project.reload, root => 'A', many => %w[m1 m3], enum => high, enum_child => blocker)
+
+      expect(selected(wizard_form([issue]))).to eq([%w[A], %w[m1 m3]])
+      dcf_get_wizard(enum.id, [issue.id])
+      expect(selected(Nokogiri::HTML(response.body))).to eq([[high], [blocker]])
+    end
+
     it 'clears the parent and its descendants on every selected issue when all are set to (none)' do
       issues = selection
       form = wizard_form(issues)

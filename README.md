@@ -285,10 +285,14 @@ below it, one column per level, each labelled with its field name, and a
 **Save** and a **Cancel** button. Only fields you may edit
 on every selected issue are offered: a field that is read-only or hidden for
 you on one of them is not shown, and neither are the dependent fields below
-it, even those you may edit. Every field, the top-level one included, opens on
-"(No change)" (a multi-value field, which has no "(No change)" entry, opens
-with nothing selected). Saving without choosing a value changes nothing, and
-only the fields you set are saved. The wizard fields follow the bulk edit
+it, even those you may edit. For one issue every field opens on the value of
+the issue; an empty field, and every field when more issues are selected,
+opens on "(No change)" (a multi-value field, which has no "(No change)" entry,
+opens with nothing selected). The default value of a field is never filled in.
+Saving without choosing a value changes nothing, and only the fields you change
+and the fields below them are saved. Taking away the last value of a
+multi-value field of one issue selects "(none)", which clears the field. The
+wizard fields follow the bulk edit
 rules (see `Bulk edit` under [Features](#features)): a parent value filters
 the fields below it, a per-parent default is preselected with a hint, and
 "(none)" or a value that allows no values clears the fields below it that
@@ -303,7 +307,7 @@ Each issue is saved on its own, and after a successful save the page reloads.
 An issue that cannot be saved, for example because a dependent field you
 cannot edit holds a value the new parent value does not allow, keeps its
 values while the other issues are saved. The wizard then shows the server's
-error messages in an alert and stays open; the page is not reloaded, so
+error messages above its buttons and stays open; the page is not reloaded, so
 reload it to see the saved changes. Any other failure, for example an expired
 session or a network error, shows "The change could not be saved." (with the
 HTTP status when there is one) and also keeps the wizard open.
@@ -784,7 +788,8 @@ stored value matters for a parent change, the form gets one hidden carrier
 the stored parent values and, per stored value of the hidden field, the
 parent values that allow it. A field you cannot see gets no carrier and
 nothing else on the page. The wizard wraps each field in
-`div.cf-wizard-field[data-dcf-wizard-field="<field id>"]` with an implicit
+`div.cf-wizard-field[data-dcf-wizard-field="<field id>"]` (with the id of its
+parent in the wizard in `data-dcf-wizard-parent`) with an implicit
 `label.cf-wizard-label` (the mapping script sits inside that label, after
 the select). Never write parent data or a mapping for a parent the user
 cannot see. The other JSON attributes stay attributes: they hold at most one

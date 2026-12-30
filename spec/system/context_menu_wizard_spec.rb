@@ -5,8 +5,8 @@ require 'timeout'
 
 # Opt-in (DCF_SYSTEM_SPECS=1). The context menu wizard rendered from the
 # selection graph opens and saves. The wizard script posts to the form action
-# (the named route) and the new runtime filters the fields; every field opens on
-# '(no change)', this example picks both values. A required descendant gets no
+# (the named route) and the new runtime filters the fields; the fields of
+# one issue open on its values, this example picks both. A required descendant gets no
 # (none) option and stays on '(No change)' when the root is set to (none)
 # (screenshots in tmp/capybara/dcf/screens/). The menu holds the entry only and
 # the body is fetched on open: a loading state, a Cancel button and Escape, and
@@ -92,7 +92,8 @@ RSpec.describe 'Context menu wizard', type: :system do
     within('#cf-wizard-container') do
       middle_select = "select[name='issue[custom_field_values][#{middle.id}]']"
       leaf_select = "select[name='issue[custom_field_values][#{leaf.id}]']"
-      expect(page).to have_css("#{middle_select}[data-dcf-state='unfiltered']", visible: :all)
+      expect(page).to have_css("#{middle_select}[data-dcf-state='ok']", visible: :all)
+      expect([find(middle_select).value, find(leaf_select).value]).to eq(%w[a1 x1])
       expect(page).to have_no_css("#{middle_select} option[value='__none__']", visible: :all)
       expect(all("#{leaf_select} option[value='__none__']", visible: :all).size).to eq(1)
       find("select[name='issue[custom_field_values][#{root.id}]'] option[value='__none__']").select_option

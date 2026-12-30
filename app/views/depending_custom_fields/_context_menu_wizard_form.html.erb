@@ -16,7 +16,7 @@
       <% fields_hierarchy.each_with_index do |field_level, index| %>
         <div class="cf-col" data-level="<%= index %>">
           <% field_level.each do |cf| %>
-            <div class="cf-wizard-field" data-dcf-wizard-field="<%= cf.id %>">
+            <div class="cf-wizard-field" data-dcf-wizard-field="<%= cf.id %>" data-dcf-wizard-parent="<%= cf.parent_custom_field_id if index.positive? %>">
               <label class="cf-wizard-label"><%= content_tag(:span, cf.name, class: 'field-description', title: cf.description.presence) %>
               <%= render_custom_field(cf, issues) %></label>
             </div>

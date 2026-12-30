@@ -308,3 +308,11 @@ setting (the maximum stored size of project changes).
 * **An extended user field says when the server checks its value**: only when it
   changes (the default, as before), or never. Also in the REST API as
   `value_check`. No migration.
+* **The context menu wizard opens one issue on its own values.** It showed "(No
+  change)" there as well; more issues still open on "(No change)". Only what you
+  change is saved. No migration, no setting.
+* **An error on saving is shown in the context menu wizard**, not in an alert.
+* A context menu wizard that would end outside the window moves back into it, so
+  its buttons stay in sight.
+* The context menu wizard follows the colours of the Material theme, so it is
+  readable in its dark mode.

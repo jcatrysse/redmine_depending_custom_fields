@@ -16,12 +16,20 @@ RSpec.describe ContextMenuWizardHelper do
 
   describe '#render_custom_field' do
     let(:cf) { build_custom_field(id: 5, default_value: 'foo') }
-    let(:issues) { [instance_double(Issue)] }
+    let(:issues) { [instance_double(Issue), instance_double(Issue)] }
+
+    it 'gives the core bulk tag the stored value of the one selected issue, not the default' do
+      issue = instance_double(Issue)
+      allow(issue).to receive(:custom_field_value).with(cf).and_return('bar')
+      allow(helper_object).to receive(:custom_field_tag_for_bulk_edit).with('issue', cf, [issue], 'bar').and_return('tag')
+
+      expect(helper_object.render_custom_field(cf, [issue])).to eq('tag')
+    end
 
     # Was 'injects the data-field-id attribute into the select tag' with
-    # cf.default_value as the value. Every wizard field opens on '(no change)'
-    # (value nil); the core bulk tag (with the plugin's bulk_edit_tag data) is
-    # returned as it is.
+    # cf.default_value as the value. For more issues every wizard field opens on
+    # '(no change)' (value nil); the core bulk tag (with the plugin's
+    # bulk_edit_tag data) is returned as it is.
     it 'returns the core bulk tag for a nil value, unchanged and without data-field-id' do
       tag = ActiveSupport::SafeBuffer.new("<select name='cf'></select>")
       allow(helper_object).to receive(:custom_field_tag_for_bulk_edit)
