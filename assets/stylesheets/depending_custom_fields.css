@@ -110,6 +110,18 @@
   gap: 4px;
 }
 
+/* on a phone the panel lies over the menu: there is no room beside it */
+@media screen and (max-width: 899px) {
+  #cf-wizard-container {
+    left: 0 !important;
+    z-index: 10001;
+  }
+
+  .cf-wizard .cf-cols {
+    flex-wrap: wrap;
+  }
+}
+
 
 /* Project-level custom field configuration */
 .dcf-scope-badge { display: inline-block; padding: 0 .4em; border-radius: 3px; font-size: .85em; }

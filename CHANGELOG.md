@@ -134,6 +134,7 @@
   Redmine's own bulk edit does.
 * **The context menu wizard records its changes in the history of the issue and
   sends the notifications**, as Redmine's own bulk edit does.
+* The fields of the context menu wizard stay on the screen of a phone.
 * **An import sets the extended user fields the importing user may edit**, as it
   does for the other custom fields.
 * Remove the unused route `/depending_custom_fields/options`.
