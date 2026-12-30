@@ -7,8 +7,8 @@ RSpec.describe RedmineDependingCustomFields::Hooks::ContextMenuHook do
   let(:user) { instance_double(User) }
   let(:project1) { instance_double(Project) }
   let(:project2) { instance_double(Project) }
-  let(:issue1) { instance_double(Issue, project: project1) }
-  let(:issue2) { instance_double(Issue, project: project2) }
+  let(:issue1) { instance_double(Issue, project: project1, editable_custom_fields: []) }
+  let(:issue2) { instance_double(Issue, project: project2, editable_custom_fields: []) }
   let(:issues) { [issue1, issue2] }
 
   before do
