@@ -2,8 +2,10 @@
 
 require_relative '../rails_helper'
 
-# An import writes the extended user fields the importing user may edit, the same
-# filter Issue#safe_attributes= applies to the other custom fields.
+# The extended_user import patch may only write the custom fields the importing
+# user may edit, the same filter core's Issue#safe_attributes= applies to every
+# other custom field of the import (visible for the user's roles and not
+# read-only by workflow).
 RSpec.describe 'IssueImportPatch editable filter', type: :model do
   fixtures :users
 

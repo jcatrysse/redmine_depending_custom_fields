@@ -12,7 +12,7 @@ module DcfConfigHelpers
     user
   end
 
-  # status: :active (default), :closed (read-only — read:true permissions still
+  # status: :active (default), :closed (read-only: read:true permissions still
   # work), or :archived (Redmine denies all access).
   def dcf_create_project(name: 'Project', active: true, status: nil)
     status ||= active ? :active : :archived
@@ -118,11 +118,133 @@ module DcfConfigHelpers
     issue
   end
 
-  # A bare CustomValue row (no real issue) — enough to test the value rewrite,
+  # A bare CustomValue row (no real issue): enough to test the value rewrite,
   # which is scoped by custom_field_id + value (no project join).
   def dcf_custom_value(field, value, customized_id: 999_999)
     CustomValue.create!(customized_type: 'Issue', customized_id: customized_id,
                         custom_field_id: field.id, value: value.to_s)
+  end
+
+  # Fixed, disjoint id ranges for records whose ids end up in rendered markup
+  # or JSON fixtures, so the output is the same on every run and version.
+  DCF_FIXTURE_ID_BASES = {
+    'CustomField' => 9_100_001,
+    'CustomFieldEnumeration' => 9_200_001,
+    'Issue' => 9_300_001,
+    'Project' => 9_400_001,
+    'User' => 9_500_001,
+    'Role' => 9_600_001,
+    'Tracker' => 9_700_001,
+    'IssueStatus' => 9_800_001
+  }.freeze
+
+  # Builds and saves +klass+ with the next id of its range. Pass the attributes
+  # as an explicit Hash (braces): validate: is a keyword. Pass a block to set
+  # attributes that are not mass-assignable. validate: false mirrors the
+  # existing builders for records whose validations need unrelated setup. a
+  # class without a range of its own uses its base class range, so User (base
+  # class Principal) gets the User range.
+  def dcf_fixture_record(klass, attributes = {}, validate: true)
+    base_name = DCF_FIXTURE_ID_BASES.key?(klass.name) ? klass.name : klass.base_class.name
+    base = DCF_FIXTURE_ID_BASES.fetch(base_name) { raise ArgumentError, "no fixture id range for #{base_name}" }
+    @dcf_fixture_counters ||= Hash.new(0)
+    record = klass.new
+    attributes.each { |name, value| record.send("#{name}=", value) }
+    yield record if block_given?
+    record.id = base + @dcf_fixture_counters[base_name]
+    @dcf_fixture_counters[base_name] += 1
+    record.save!(validate: validate)
+    record
+  end
+
+  def dcf_issue_status(name: "Status-#{SecureRandom.hex(3)}", is_closed: false)
+    IssueStatus.create!(name: name, is_closed: is_closed)
+  end
+
+  # A tracker with its own default status (Redmine requires one).
+  def dcf_tracker(name: "Tracker-#{SecureRandom.hex(3)}", default_status: nil)
+    tracker = Tracker.new(name: name)
+    tracker.default_status = default_status || dcf_issue_status
+    tracker.save!
+    tracker
+  end
+
+  # The request headers of context_menu_wizard.js for the wizard body.
+  DCF_WIZARD_HEADERS = { 'X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'text/html' }.freeze
+
+  # GET of the wizard body as the script asks for it (parent_id and ids[] from
+  # the entry), in a request spec. Returns the response.
+  def dcf_get_wizard(parent_id, ids, env: {}, headers: DCF_WIZARD_HEADERS)
+    get '/depending_custom_fields/wizard', params: { parent_id: parent_id.to_s, ids: Array(ids).map(&:to_s) },
+                                           headers: headers, env: env
+    response
+  end
+
+  # The wizard form the script fetches for the entry of +root+ (a field or its
+  # id) in the parsed context menu +menu+, or nil when the menu has no entry for
+  # it or the body is not a 200 with one form. The ids are the entry's.
+  def dcf_wizard_form(menu, root, env: {})
+    root_id = root.respond_to?(:id) ? root.id : root
+    entry = menu.at_css("li.folder.cf-parent[data-parent-id='#{root_id}']")
+    return nil unless entry
+
+    dcf_get_wizard(root_id, entry['data-issue-ids'].to_s.split(','), env: env)
+    return nil unless response.status == 200
+
+    forms = Nokogiri::HTML(response.body).css('form.cf-wizard-form')
+    forms.size == 1 ? forms.first : nil
+  end
+
+  # The mapping of a managed control is the JSON text of a <script
+  # type="application/json"> element whose data-dcf-map-id the control names in
+  # data-dcf-map-ref (was the data-dcf-map attribute).
+  DCF_MAP_REF = 'data-dcf-map-ref'
+  DCF_MAP_SCRIPT = 'script[type="application/json"]'
+
+  # The JSON script elements of a parsed page or fragment.
+  def dcf_map_scripts(page)
+    page.css(DCF_MAP_SCRIPT)
+  end
+
+  # The controls that name a mapping script.
+  def dcf_mapped(page)
+    page.css("[#{DCF_MAP_REF}]")
+  end
+
+  # The one JSON script of the control's document (or fragment) whose data-dcf-map-id is the control's
+  # reference (nil without a reference; fails unless exactly one matches).
+  def dcf_map_script(control)
+    ref = control[DCF_MAP_REF]
+    return nil if ref.nil?
+
+    root = control.ancestors.last || control # the document, or the fragment of a tag
+    found = dcf_map_scripts(root).select { |script| script['data-dcf-map-id'] == ref }
+    expect(found.size).to eq(1), "#{found.size} mapping scripts for #{ref.inspect}"
+
+    found.first
+  end
+
+  # The number of managed controls of a parsed page: as many JSON scripts as
+  # controls with a reference, each reference resolving to one of them.
+  def dcf_managed_count(page)
+    controls = dcf_mapped(page)
+    expect(dcf_map_scripts(page).size).to eq(controls.size)
+    expect(controls.map { |control| dcf_map_script(control) }.uniq.size).to eq(controls.size)
+    controls.size
+  end
+
+  # The parsed mapping of the control, nil when it names none.
+  def dcf_map_of(control)
+    script = dcf_map_script(control)
+    script && JSON.parse(script.text)
+  end
+
+  # An unparsed body (page, fragment or edit.js) without any mapping markup:
+  # neither the former attribute nor the reference (data-dcf-map is its
+  # prefix) nor a JSON script element.
+  def dcf_expect_no_map_markup(body, label = nil)
+    expect(body).not_to include('data-dcf-map'), label
+    expect(body).not_to match(%r{<script[^>]*application/json}), label
   end
 end
 

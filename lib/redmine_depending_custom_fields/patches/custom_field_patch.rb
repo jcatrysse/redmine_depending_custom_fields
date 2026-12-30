@@ -1,15 +1,14 @@
-# Extension for CustomField that triggers a callback on the field format after
-# the record is saved. This allows formats to invalidate caches when their
-# configuration changes.
+# Extension for CustomField: the required bypass of depending fields, the
+# per-record memo and the copy of a depending enumeration field. Registers no
+# callback (new CustomField callbacks go into CustomFieldValidationPatch).
 
 module RedmineDependingCustomFields
   module Patches
     module CustomFieldPatch
-      def self.prepended(base)
-        base.after_save :dispatch_after_custom_field_save
-      end
-
-      # Strips the spurious "blank" error added by CustomField's independent is_required? guard when no child options are available for the current parent value.
+      # Strips the spurious "blank" error added by CustomField's independent is_required? guard when
+      # no child options are available for the current parent value. The parent read is
+      # DependencyRules.no_options?: the effective parent's state only, so a field without one keeps
+      # core's required check.
       def validate_custom_value(custom_value)
         errs = super
 
@@ -21,25 +20,39 @@ module RedmineDependingCustomFields
 
         customized = custom_value.customized
         return errs unless customized
-
-        parent_cf = CustomField.find_by(id: parent_custom_field_id)
-        return errs unless parent_cf
-
-        mapping     = value_dependencies || {}
-        parent_vals = Array(customized.custom_field_value(parent_cf)).map(&:to_s)
-        allowed     = parent_vals.flat_map { |pv| Array(mapping[pv]) }.map(&:to_s)
-
-        return errs if allowed.any?
+        return errs unless DependencyRules.no_options?(self, customized)
 
         errs.reject { |e| e == blank_msg }
       end
 
-      private
+      # Memoizes the block result on this record under (name, key), nil and
+      # false included, so the block runs at most once per record and key.
+      # Record scoped: never shared between instances or kept on formats.
+      def dcf_memo(name, key)
+        memo = (@dcf_memo ||= {})
+        memo_key = [name, key]
+        return memo[memo_key] if memo.key?(memo_key)
 
-      def dispatch_after_custom_field_save
-        if format.respond_to?(:after_custom_field_save)
-          format.after_custom_field_save(self)
+        memo[memo_key] = yield
+      end
+
+      # True when dcf_memo holds a result for (name, key).
+      def dcf_memoized?(name, key)
+        (@dcf_memo || {}).key?([name, key])
+      end
+
+      # Core copies format_store, so the links of a Key/Value list (depending)
+      # field, and builds new entries for the copy; the source's links name the
+      # source's entries, so the copy starts without links (a List copy keeps
+      # its values and its links). The admin form posts no links for a new
+      # enumeration.
+      def copy_from(arg, options = {})
+        copied = super
+        if copied && DependencyRules.depending?(self) && DependencyRules.kind(self) == 'enumeration'
+          self.value_dependencies = {}
+          self.default_value_dependencies = {}
         end
+        copied
       end
     end
   end

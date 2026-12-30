@@ -335,4 +335,266 @@ RSpec.describe "DependingCustomFields API", type: :request do
       expect(response).to have_http_status(:no_content)
     end
   end
+
+  # A circular parent is a new 422 reason; the payload shape, the other status
+  # codes and name-only round trips are unchanged.
+  describe "circular parents" do
+    include DcfStoredCycle
+
+    let(:circular_message) do
+      "Depends on refers to this field or to one of its dependent fields, which would create a circular dependency"
+    end
+
+    def raw_store(field)
+      CustomField.connection.select_value(CustomField.where(id: field.id).select(:format_store).to_sql)
+    end
+
+    def put_field(field, attributes)
+      put "/depending_custom_fields/#{field.id}.json", params: { custom_field: attributes }
+    end
+
+    it "answers 422 with the full message for the field's own id and stores nothing" do
+      root = dcf_list_field
+      field = dcf_list_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST, parent: root)
+      before = raw_store(field)
+
+      put_field(field, parent_custom_field_id: field.id.to_s)
+
+      expect(response).to have_http_status(422)
+      expect(JSON.parse(response.body)).to eq("errors" => [circular_message])
+      expect(raw_store(field)).to eq(before)
+    end
+
+    it "answers 422 for a parent change that closes a <-> b" do
+      a = dcf_list_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST)
+      b = dcf_list_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST, parent: a)
+
+      put_field(a, parent_custom_field_id: b.id.to_s, name: "renamed")
+
+      expect(response).to have_http_status(422)
+      expect(JSON.parse(response.body)).to eq("errors" => [circular_message])
+      expect(CustomField.find(a.id).parent_custom_field_id).to be_nil
+      expect(CustomField.find(a.id).name).not_to eq("renamed")
+    end
+
+    it "keeps 200 with a null parent for an unknown parent id" do
+      root = dcf_list_field
+      field = dcf_list_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST, parent: root)
+
+      put_field(field, parent_custom_field_id: (CustomField.maximum(:id).to_i + 1_000).to_s)
+
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body)["parent_custom_field_id"]).to be_nil
+      expect(CustomField.find(field.id).parent_custom_field_id).to be_nil
+    end
+
+    it "creates a field below a stored cycle (a new record is never refused)" do
+      world = dcf_stored_cycles(:list)
+      post "/depending_custom_fields.json", params: { custom_field: {
+        name: "below", type: "IssueCustomField", field_format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST,
+        possible_values: %w[n1], parent_custom_field_id: world.x.id.to_s
+      } }
+
+      expect(response).to have_http_status(:created)
+      expect(JSON.parse(response.body)["parent_custom_field_id"]).to eq(world.x.id)
+    end
+
+    it "leaves the mapping byte-identical on a name-only PUT, also for a stored-cycle member" do
+      root = dcf_list_field(values: %w[A B])
+      field = dcf_list_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST, values: %w[a1 b1],
+                             parent: root)
+      mapping = { "A" => %w[a1 nope], "ZZ" => %w[nope], "[x]" => %w[b1], "a]" => %w[b1] }
+      dcf_set_dependencies(field, value_dependencies: mapping, default_value_dependencies: { "ZZ" => "nope" })
+      world = dcf_stored_cycles(:list)
+      dcf_set_dependencies(world.x, value_dependencies: { "y1" => %w[x1], "ZZ" => %w[x2], "[x]" => %w[x1] })
+
+      [field, world.x].each do |record|
+        get "/depending_custom_fields/#{record.id}.json"
+        keys = JSON.parse(response.body).keys
+        before = CustomField.find(record.id).value_dependencies.to_hash.to_a
+        raw_before = raw_store(record)
+
+        put_field(record, name: "#{record.name}-renamed")
+
+        expect(response).to have_http_status(:ok), response.body
+        expect(JSON.parse(response.body).keys).to eq(keys)
+        expect(CustomField.find(record.id).value_dependencies.to_hash.to_a).to eq(before)
+        expect(raw_store(record)).to eq(raw_before)
+      end
+      expect(CustomField.find(world.x.id).parent_custom_field_id).to eq(world.y.id)
+    end
+  end
+
+  # A value list or mapping over the column limit is a new 422 reason with the
+  # full model message, in the response shape of every validation error; nothing
+  # is written.
+  describe "storage limit" do
+    let(:limits) { RedmineDependingCustomFields::StorageLimits }
+
+    def raw_column(field, column)
+      CustomField.connection.select_value(CustomField.where(id: field.id).select(column).to_sql)
+    end
+
+    def stub_limits(by_column)
+      allow(limits).to receive(:column_limit).and_return(nil)
+      by_column.each { |column, limit| allow(limits).to receive(:column_limit).with(column).and_return(limit) }
+    end
+
+    def capture_bytes
+      captured = {}
+      allow(limits).to receive(:preview_bytes).and_wrap_original do |original, record, column|
+        captured[column] = original.call(record, column)
+      end
+      captured
+    end
+
+    def storage_message(attribute, bytes, limit)
+      message = I18n.t("activerecord.errors.messages.dcf_storage_too_large",
+                       size: limits.delimited(bytes), limit: limits.delimited(limit))
+      "#{IssueCustomField.human_attribute_name(attribute)} #{message}"
+    end
+
+    it "answers 422 on create with the full message and creates nothing" do
+      values = %w[A B C]
+      bytes = limits.serialized_bytesize(CustomField, "possible_values", values)
+      stub_limits("possible_values" => bytes - 1)
+
+      expect do
+        post "/depending_custom_fields.json", params: { custom_field: {
+          name: "big list", type: "IssueCustomField", field_format: "list", possible_values: values
+        } }
+      end.not_to change { CustomField.count }
+
+      expect(response).to have_http_status(422)
+      expect(JSON.parse(response.body)).to eq("errors" => [storage_message(:possible_values, bytes, bytes - 1)])
+    end
+
+    it "rolls back a create with enumerations (no field, no enumerations)" do
+      parent = dcf_enum_field(names: %w[P])
+      stub_limits("format_store" => 1)
+      captured = capture_bytes
+
+      expect do
+        post "/depending_custom_fields.json", params: { custom_field: {
+          name: "big enum", type: "IssueCustomField",
+          field_format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_ENUMERATION,
+          parent_custom_field_id: parent.id.to_s,
+          value_dependencies: { parent.enumerations.first.id.to_s => %w[1] },
+          enumerations: [{ name: "e1", position: 1, active: true }, { name: "e2", position: 2, active: true }]
+        } }
+      end.not_to change { [CustomField.count, CustomFieldEnumeration.count] }
+
+      expect(response).to have_http_status(422)
+      expect(JSON.parse(response.body))
+        .to eq("errors" => [storage_message(:value_dependencies, captured.fetch("format_store"), 1)])
+    end
+
+    it "answers 422 on update and leaves the columns and the enumerations unchanged" do
+      parent = dcf_enum_field(names: %w[P Q])
+      field = dcf_enum_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_ENUMERATION,
+                             names: %w[c1 c2], parent: parent)
+      before = %w[possible_values format_store].map { |c| raw_column(field, c) }
+      names = field.enumerations.order(:id).pluck(:id, :name, :position)
+      stub_limits("format_store" => 1)
+      captured = capture_bytes
+
+      put "/depending_custom_fields/#{field.id}.json", params: { custom_field: {
+        name: "#{field.name}-x",
+        value_dependencies: { parent.enumerations.first.id.to_s => [field.enumerations.first.id.to_s] },
+        enumerations: [{ id: field.enumerations.first.id, name: "renamed", position: 1, active: true }]
+      } }
+
+      expect(response).to have_http_status(422)
+      expect(JSON.parse(response.body))
+        .to eq("errors" => [storage_message(:value_dependencies, captured.fetch("format_store"), 1)])
+      expect(%w[possible_values format_store].map { |c| raw_column(field, c) }).to eq(before)
+      expect(CustomField.find(field.id).name).to eq(field.name)
+      expect(field.enumerations.order(:id).pluck(:id, :name, :position)).to eq(names)
+    end
+
+    it "answers 422 for a possible_values update sent as a JSON body" do
+      field = dcf_list_field(values: %w[A B])
+      before = raw_column(field, "possible_values")
+      values = Array.new(50) { |i| "value #{i}" }
+      bytes = limits.serialized_bytesize(CustomField, "possible_values", values)
+      stub_limits("possible_values" => bytes - 1)
+
+      put "/depending_custom_fields/#{field.id}.json", params: { custom_field: { possible_values: values } }.to_json,
+                                                        headers: { "CONTENT_TYPE" => "application/json" }
+
+      expect(response).to have_http_status(422)
+      expect(JSON.parse(response.body)).to eq("errors" => [storage_message(:possible_values, bytes, bytes - 1)])
+      expect(raw_column(field, "possible_values")).to eq(before)
+    end
+
+    it "keeps 200 and the response keys at the limit" do
+      field = dcf_list_field(values: %w[A B])
+      get "/depending_custom_fields/#{field.id}.json"
+      keys = JSON.parse(response.body).keys
+      values = %w[A B C]
+      stub_limits("possible_values" => limits.serialized_bytesize(CustomField, "possible_values", values))
+
+      put "/depending_custom_fields/#{field.id}.json", params: { custom_field: { possible_values: values } }
+
+      expect(response).to have_http_status(:ok)
+      expect(JSON.parse(response.body).keys).to eq(keys)
+      expect(CustomField.find(field.id).possible_values).to eq(values)
+    end
+  end
+
+  # The plugin API does not permit the admin transport field. A posted
+  # dependencies_json is dropped by the strong parameters: nothing is parsed,
+  # cleared, pruned or refused, and the response keys stay the same.
+  describe "dependencies_json" do
+    let(:dependency_payload) { RedmineDependingCustomFields::DependencyPayload }
+    let(:root) { dcf_list_field(values: %w[A B]) }
+    let(:field) do
+      record = dcf_list_field(format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST, values: %w[a1 b1],
+                              parent: root)
+      dcf_set_dependencies(record, value_dependencies: { "B" => %w[b1], "A" => %w[a1 nope], "ZZ" => %w[nope] },
+                                   default_value_dependencies: { "ZZ" => "nope" })
+    end
+
+    def raw_store(record)
+      CustomField.connection.select_value(CustomField.where(id: record.id).select(:format_store).to_sql)
+    end
+
+    it "ignores it on update: no clear, no error and the same response keys" do
+      get "/depending_custom_fields/#{field.id}.json"
+      keys = JSON.parse(response.body).keys
+      raw_before = raw_store(field)
+      allow(dependency_payload).to receive(:parse).and_call_original
+
+      ["{}", "{", "{\"value_dependencies\":{\"A\":[#{'9' * 100_000}]}}", { "value_dependencies" => "1" }]
+        .each_with_index do |unparsed, i|
+        put "/depending_custom_fields/#{field.id}.json",
+            params: { custom_field: { name: "#{field.name}-#{i}", dependencies_json: unparsed } }
+
+        expect(response).to have_http_status(:ok), response.body
+        body = JSON.parse(response.body)
+        expect(body.keys).to eq(keys)
+        expect(body).not_to have_key("dependencies_json")
+        expect(CustomField.find(field.id).name).to eq("#{field.name}-#{i}")
+        expect(raw_store(field)).to eq(raw_before)
+      end
+      expect(dependency_payload).not_to have_received(:parse)
+    end
+
+    it "ignores it on create and stores the nested mapping sanitize-only" do
+      allow(dependency_payload).to receive(:parse).and_call_original
+
+      post "/depending_custom_fields.json", params: { custom_field: {
+        name: "api-#{SecureRandom.hex(3)}", type: "IssueCustomField",
+        field_format: RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST, possible_values: %w[a1 b1],
+        parent_custom_field_id: root.id.to_s, value_dependencies: { "ZZ" => %w[nope], "A" => %w[a1] },
+        dependencies_json: "{}"
+      } }
+
+      expect(response).to have_http_status(:created), response.body
+      body = JSON.parse(response.body)
+      expect(body).not_to have_key("dependencies_json")
+      expect(CustomField.find(body["id"]).value_dependencies.to_hash).to eq("ZZ" => %w[nope], "A" => %w[a1])
+      expect(dependency_payload).not_to have_received(:parse)
+    end
+  end
 end
