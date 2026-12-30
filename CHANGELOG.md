@@ -125,3 +125,8 @@
   page
 * Edit key-value (enumeration) values the way Redmine's own Administration
   screen does.
+
+## Unreleased
+
+* **Bulk edit keeps the values of multiple depending fields.** Issues and time
+  entries. No migration, no setting.
