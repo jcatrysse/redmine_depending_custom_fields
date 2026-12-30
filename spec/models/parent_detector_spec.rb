@@ -242,9 +242,14 @@ RSpec.describe RedmineDependingCustomFields::ParentDetector do
       issues = [issue]
       issues.each(&:editable_custom_fields)
       expect(Rails.cache).not_to receive(:fetch)
-      expect(CustomField).not_to receive(:where)
+      queries = []
+      allow(CustomField).to receive(:where).and_wrap_original do |original, *args|
+        queries << args unless dcf_other_plugin?(caller_locations)
+        original.call(*args)
+      end
 
       expect(ids(described_class.for_issues(issues))).to eq([root.id])
+      expect(queries).to eq([])
     end
   end
 

@@ -3,7 +3,9 @@
 # Counting helpers for performance assertions. The specs assert invariance ("the
 # same number of queries with 3 or 300 values") or a difference against a
 # baseline, never absolute wall-clock times. Statements on the sessions table are
-# left out: some Redmine installations keep the sessions in the database.
+# left out: some Redmine installations keep the sessions in the database. So are
+# query cache hits of another plugin's own code (a patch on a core method): they
+# reach no database and are not this plugin's statements.
 module DcfQueryCounter
   IGNORED = /\A(?:SCHEMA|CACHE|TRANSACTION)\z/
 
@@ -21,11 +23,22 @@ module DcfQueryCounter
     end
   end
 
+  # Whether the nearest application frame of +locations+ is code of another
+  # plugin.
+  def dcf_other_plugin?(locations)
+    root = Rails.root.join('plugins').to_s
+    own = [File.expand_path('../..', __dir__), File.join(root, 'redmine_depending_custom_fields')]
+    path = locations.map { |location| location.path.to_s }.find { |file| file.start_with?(Rails.root.to_s, *own) }
+    path.to_s.start_with?("#{root}/") && own.none? { |dir| path.start_with?("#{dir}/") }
+  end
+
   # Number of SQL statements the block runs (schema, cache and transaction
   # statements excluded).
   def dcf_count_queries(&)
     count = 0
     callback = lambda do |*, payload|
+      next if payload[:cached] && dcf_other_plugin?(caller_locations)
+
       count += 1 unless payload[:name].to_s.match?(IGNORED) || payload[:sql].to_s.match?(/\A\s*(?:BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|\S+ (?:INTO |FROM )?["`]?sessions\b)/i)
     end
     ActiveSupport::Notifications.subscribed(callback, 'sql.active_record', &)

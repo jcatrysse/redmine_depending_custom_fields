@@ -61,7 +61,7 @@ RSpec.describe 'Issue-form markup fixtures', type: :request do
     project.enabled_module_names = %w[issue_tracking time_tracking]
     project.trackers = [tracker]
     role = dcf_fixture_record(Role, { name: 'Fixture member role',
-                                      permissions: [:view_issues, :add_issues, :edit_issues, :copy_issues] })
+                                      permissions: dcf_issue_permissions([:view_issues, :add_issues, :edit_issues, :copy_issues]) })
     other_role = dcf_fixture_record(Role, { name: 'Fixture other role', permissions: [:view_issues] })
     member = dcf_fixture_record(User, { login: 'fixturemember', firstname: 'Fixture', lastname: 'Member',
                                         status: User::STATUS_ACTIVE, language: 'en', admin: false }, validate: false)

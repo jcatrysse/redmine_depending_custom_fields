@@ -24,8 +24,15 @@ module DcfConfigHelpers
     project
   end
 
+  # With redmine_view_issue_description installed a role that sees issues opens
+  # them with that plugin's own permission only.
+  def dcf_issue_permissions(permissions)
+    opens_issues = permissions.include?(:view_issues) && Redmine::AccessControl.permission(:view_issue_description)
+    opens_issues ? permissions + [:view_issue_description] : permissions
+  end
+
   def dcf_create_role(permissions: [])
-    Role.create!(name: "Role-#{SecureRandom.hex(4)}", permissions: permissions)
+    Role.create!(name: "Role-#{SecureRandom.hex(4)}", permissions: dcf_issue_permissions(permissions))
   end
 
   def dcf_add_member(user, project, role)

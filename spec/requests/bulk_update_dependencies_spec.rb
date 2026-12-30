@@ -336,7 +336,28 @@ RSpec.describe 'Bulk updates of depending fields', type: :request do
           expect(issues.map { |issue| value(issue, child) }).to eq([kit_key(child, 'a1'), kit_key(child, 'b1')])
           select = doc.at_css("select[data-dcf-field='#{child.id}']")
           expect(select.css('option[value="__none__"]')).to be_empty
-          expect(select.css('option[selected]')).to be_empty
+          # redmine_contacts reads the params early (next example).
+          early = IssuesController.ancestors.map(&:name).include?('RedmineContacts::Patches::IssuesControllerPatch')
+          expect(select.css('option[selected]').pluck('value')).to eq(early ? [''] : [])
+        end
+
+        # Code that reads the custom field params before core does makes core
+        # blank the posted '__none__' in place, for its own fields as well: the
+        # re-render marks (No change).
+        it 'marks (No change) in the re-render when the custom field params were read before core reads them' do
+          allow_any_instance_of(IssuesController).to receive(:find_issues).and_wrap_original do |original|
+            original.receiver.params[:issue][:custom_field_values]
+            original.call
+          end
+          parent, child = kit(kind)
+          issue = kit_issue(project, parent => 'A', child => 'a1')
+          bulk_update([issue], parent => '', child => '__none__')
+
+          expect(response).to have_http_status(200)
+          expect(failure_items).to eq(["#{message(Issue, child, blank)}: ##{issue.id}"])
+          expect(value(issue, child)).to eq(kit_key(child, 'a1'))
+          select = doc.at_css("select[data-dcf-field='#{child.id}']")
+          expect(select.css('option[selected]').pluck('value')).to eq([''])
         end
       end
 

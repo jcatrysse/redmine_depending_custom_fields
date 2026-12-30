@@ -709,6 +709,8 @@ RAILS_ENV=test bundle exec rake redmine:depending_custom_fields:widen_core_colum
 RAILS_ENV=test bundle exec rake redmine:depending_custom_fields:widen_core_columns REVERT=1 CONFIRM=1
 ```
 
+- The specs first empty the tables that the fixtures of Redmine and its plugins
+  fill, on every database: use one that holds test data only.
 - Use `host: 127.0.0.1`: with `localhost` the mysql2 adapter uses the Unix
   socket.
 - MariaDB before 11.1 knows only `tx_isolation`; MySQL 8 and MariaDB 11.1 or

@@ -150,6 +150,7 @@ RSpec.describe 'Mapping as a JSON script element', type: :request do
       _, u_child = pair(type: UserCustomField)
       get "/users/#{dcf_admin.id}/edit"
       expect_map_markup(doc, [u_child], 'admin user form')
+      as(dcf_admin) # a new object, as in every request: a user memoizes its custom field values
       get '/my/account'
       expect_map_markup(doc, [u_child], 'my account')
 

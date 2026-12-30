@@ -649,9 +649,9 @@ RSpec.describe 'Issue-form data contract', type: :request do
     end
 
     it 'adds one database round trip per distinct parent that the issue does not carry' do
-      as(g6_member)
       results = [[1, false], [2, false], [2, true]].map do |children, distinct|
         world = g6_world(children: children, distinct: distinct, parent_on_tracker: false, restricted: false)
+        as(User.find(g6_member.id)) # a new object: a user memoizes the rights in its projects
         trip_overhead("/issues/#{world[:issue].id}/edit", managed: children)
       end
 

@@ -64,6 +64,22 @@ RSpec.configure do |config|
 
   config.use_transactional_fixtures = true
 
+  # The specs build their own records. A test database where the suites of
+  # Redmine or of other plugins ran still holds the rows of their fixtures.
+  # The administrator of the migrations keeps the mail address.
+  config.before(:suite) do
+    raise 'The specs empty tables: run them with RAILS_ENV=test' unless Rails.env.test?
+
+    files = Rails.root.glob('{test,plugins/*/{test,spec}}/fixtures/*.yml')
+    names = files.map { |file| file.basename('.yml').to_s }.uniq - %w[users email_addresses]
+    connection = ActiveRecord::Base.connection
+    connection.disable_referential_integrity do
+      (names & connection.tables).each do |table|
+        connection.delete("DELETE FROM #{connection.quote_table_name(table)}")
+      end
+    end
+  end
+
   # Random order surfaces hidden dependencies between examples; the seed is
   # printed so a failure can be replayed with --seed <n>.
   config.order = :random

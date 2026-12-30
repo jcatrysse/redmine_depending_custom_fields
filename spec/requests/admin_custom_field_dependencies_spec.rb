@@ -241,13 +241,18 @@ RSpec.describe 'Admin custom field dependencies_json', type: :request do
 
       it 'rejects a 1,000,000-digit and a 20-digit integer before JSON.parse' do
         raw_before = raw_store(child)
-        allow(JSON).to receive(:parse).and_call_original
+        # Redmine reads its session cookie with JSON.parse too.
+        parsed = []
+        allow(JSON).to receive(:parse).and_wrap_original do |original, *args, **options|
+          parsed << args.first unless caller_locations.any? { |l| l.path.end_with?('/session_data_serializer.rb') }
+          original.call(*args, **options)
+        end
         ["{\"value_dependencies\":{\"A\":[#{'9' * 1_000_000}]}}", '{"value_dependencies":{"A":[12345678901234567890]}}']
           .each do |unparsed|
           put_field(child, dependencies_json: unparsed)
           expect_refused(child, raw_before, messages[:en][:invalid])
         end
-        expect(JSON).not_to have_received(:parse)
+        expect(parsed).to eq([])
       end
 
       it 'refuses a nested Hash or Array param and a file part as unreadable (never a 500)' do
