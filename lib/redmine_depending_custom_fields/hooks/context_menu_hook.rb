@@ -11,10 +11,13 @@ module RedmineDependingCustomFields
 
         return if issues.any? {|issue| !user.allowed_to?(:edit_issues, issue.project)}
 
-        parents = ParentMenuBuilder.build(issues)
+        # offer what the save writes: the fields the user may edit on every issue
+        editable_ids = (issues.map(&:editable_custom_fields).reduce(:&) || []).map(&:id)
+        parents = ParentMenuBuilder.build(issues).select { |parent| editable_ids.include?(parent[:id].to_i) }
         mapping = Rails.cache.fetch('depending_custom_fields/mapping') do
           MappingBuilder.build
         end
+        mapping = mapping.select { |child_id, _| editable_ids.include?(child_id.to_i) }
         parent_ids   = parents.map { |p| p[:id].to_i }
         field_ids    = (parent_ids + mapping.keys.map(&:to_i) +
                         mapping.values.map { |v| v[:parent_id].to_i }).uniq
