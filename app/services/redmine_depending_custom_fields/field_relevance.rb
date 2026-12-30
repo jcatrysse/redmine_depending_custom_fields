@@ -93,6 +93,14 @@ module RedmineDependingCustomFields
         .sort_by { |f| [f.position || 0, f.id] }
     end
 
+    # Ids of the fields that the roles of +user+ in +project+ do not show.
+    def hidden_field_ids(project, user = User.current)
+      return [] if user.admin?
+
+      CustomField.where(visible: false).includes(:roles)
+                 .reject { |f| CustomFieldVisibility.visible_to_user?(f, project, user) }.map(&:id)
+    end
+
     # Depending child fields that name +field+ as their parent. Applies to
     # every supported format, since standard lists are commonly used as parents.
     def children_of(field)

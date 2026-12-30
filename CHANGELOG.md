@@ -136,3 +136,5 @@
   does for the other custom fields.
 * Remove the unused route `/depending_custom_fields/options`.
 * A depending field can be saved with any cache store, Memcached included.
+* Project → Settings → Custom field configuration lists and opens the fields
+  that the roles of the user show, as the issue page does.
