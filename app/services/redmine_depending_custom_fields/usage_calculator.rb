@@ -98,6 +98,16 @@ module RedmineDependingCustomFields
       base = value_rows(field, keys)
       totals = grouped_value_counts(base)
       here = grouped_value_counts(scope_to_project(field, base, project))
+      refs = page_refs(field, keys, index: index)
+      keys.each_with_object({}) do |key, out|
+        count = here.fetch(key, 0)
+        out[key] = PageUsage.new(here: count, other: [totals.fetch(key, 0) - count, 0].max, refs: refs[key])
+      end
+    end
+
+    # own_dep_refs plus parent_key_refs per key of one values page, with the
+    # children loaded in one query. {key => count}, 0 for a key without any.
+    def page_refs(field, keys, index: FieldIndex.load)
       refs = own_refs_by_key(field, keys)
       DependencyRules.children_of(field, index: index).each do |child|
         vd = child.value_dependencies || {}
@@ -107,10 +117,7 @@ module RedmineDependingCustomFields
           refs[key] += 1 if dd.key?(key)
         end
       end
-      keys.each_with_object({}) do |key, out|
-        count = here.fetch(key, 0)
-        out[key] = PageUsage.new(here: count, other: [totals.fetch(key, 0) - count, 0].max, refs: refs[key])
-      end
+      refs
     end
 
     # The CustomValue rows of +field+ stored exactly as +values+ (one value or

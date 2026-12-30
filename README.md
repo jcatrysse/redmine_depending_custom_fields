@@ -1248,7 +1248,9 @@ on the administration form.
   shows an impact panel and needs a confirmation checkbox when the field is
   shared or global, when the value is used in other projects, or when
   dependencies reference it; removing a value needs it also when the value
-  is used in this project. On a shared or global field, dependency saves
+  is used in this project. The browser asks before the removal of a value only
+  when the field is used in this project alone and no dependency references the
+  value. On a shared or global field, dependency saves
   (replace imports included) and the sort need it too, as a checkbox next to
   **Save** on the dependency page and as the confirmation panel for the sort;
   on a field used only in this project they need none, and the sort

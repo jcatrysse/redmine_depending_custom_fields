@@ -316,3 +316,6 @@ setting (the maximum stored size of project changes).
   its buttons stay in sight.
 * The context menu wizard follows the colours of the Material theme, so it is
   readable in its dark mode.
+* Removing a value nobody uses asks one question in the project settings. On a
+  shared or global field, and for a value that dependencies name, the browser
+  asked first and the confirmation panel asked again.

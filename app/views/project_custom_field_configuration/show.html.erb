@@ -5,6 +5,7 @@
     appear only on an unfiltered page of at most 500 values. %>
 <% sortable = @project.active? && @values_page.sortable? %>
 <% list_state = @values_page.list_state %>
+<% delete_data = @project.active? ? dcf_delete_data(@field, @rows.map(&:key), scope) : {} %>
 <% clear_path = custom_field_configuration_field_path(@project, @field, @show_usage ? { show_usage: 1 } : {}) %>
 <% state_fields = list_state.empty? ? nil : render(partial: 'list_state_fields', locals: { state: list_state }) %>
 <%# Page mode: an enumeration page that is filtered or paginated and
@@ -102,7 +103,8 @@
                 <% if sortable %><td class="reorder"><%= dcf_sort_handle %></td><% end %>
                 <td>
                   <%= delete_link(custom_field_configuration_remove_value_path(
-                        @project, @field, list_state.merge(enumeration_id: row.key, state_hash: @state_hash))) %>
+                        @project, @field, list_state.merge(enumeration_id: row.key, state_hash: @state_hash)),
+                                  data: delete_data[row.key]) %>
                 </td>
               </tr>
             <% end %>
@@ -144,7 +146,8 @@
               </td>
               <td>
                 <%= delete_link(custom_field_configuration_remove_value_path(
-                      @project, @field, list_state.merge(enumeration_id: row.key, state_hash: @state_hash))) %>
+                      @project, @field, list_state.merge(enumeration_id: row.key, state_hash: @state_hash)),
+                                data: delete_data[row.key]) %>
               </td>
             </tr>
           <% end %>
@@ -191,7 +194,7 @@
                 <%= button_to l(:button_delete), custom_field_configuration_remove_value_path(@project, @field),
                               method: :delete,
                               params: { value: row.key, state_hash: @state_hash }.merge(list_state),
-                              data: { confirm: l(:text_are_you_sure) }, class: 'small' %>
+                              data: delete_data[row.key], class: 'small' %>
               </td>
             </tr>
           <% end %>
