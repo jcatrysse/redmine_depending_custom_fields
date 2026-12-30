@@ -7,6 +7,7 @@
     global names no field and has no usage lines; it posts the pending
     direction and state_hash and a filtering q, never the page (as the sort
     redirect), with the unchecked confirmation box. %>
+<% cancel_path = custom_field_configuration_field_path(@project, @field, local_assigns.fetch(:list_state, {})) %>
 <% if pending_action.to_s == 'sort_values' %>
 <% body = capture do %>
   <strong><%= l(:text_confirm_cross_project_change) %></strong>
@@ -22,6 +23,7 @@
         <%= l(:text_dcf_confirm_understand) %></label>
     </p>
     <%= submit_tag l(:button_apply) %>
+    <%= link_to l(:button_cancel), cancel_path %>
   <% end %>
 <% end %>
 <% else %>
@@ -29,6 +31,9 @@
 <% named = affected.select { |child| RedmineDependingCustomFields::UsageCalculator.nameable_child?(child, @field, @project, User.current) } %>
 <% body = capture do %>
   <strong><%= l(:text_confirm_cross_project_change) %></strong>
+  <% if pending_action.to_s == 'remove_value' %>
+    <p><%= l(:button_delete) %>: <strong><%= dcf_value_name(@field, impact.value) %></strong></p>
+  <% end %>
   <ul>
     <li><%= l(:label_usage_this_project) %>: <%= impact.usage_here %></li>
     <li><%= l(:label_usage_other_projects) %>: <%= impact.usage_other %></li>
@@ -59,6 +64,7 @@
         <%= l(:text_dcf_confirm_understand) %></label>
     </p>
     <%= submit_tag l(:button_apply) %>
+    <%= link_to l(:button_cancel), cancel_path %>
   <% end %>
 <% end %>
 <% end %>

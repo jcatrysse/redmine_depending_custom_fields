@@ -319,3 +319,5 @@ setting (the maximum stored size of project changes).
 * Removing a value nobody uses asks one question in the project settings. On a
   shared or global field, and for a value that dependencies name, the browser
   asked first and the confirmation panel asked again.
+* The confirmation panel in the project settings names the value it removes and
+  has a **Cancel** link, which changes nothing.

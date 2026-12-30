@@ -621,4 +621,55 @@ RSpec.describe 'Confirmation on shared and global fields', type: :request do
       end
     end
   end
+
+  # The confirmation panel names the value it removes and leaves by Cancel.
+  describe 'the confirmation panel of a removal' do
+    def confirm_panel
+      Nokogiri::HTML(response.body).at_css('.dcf-confirm-panel')
+    end
+
+    before { allow(User).to receive(:current).and_return(dcf_manager(project)) }
+
+    it 'names the value of a list and of a key/value field' do
+      list = dcf_list_field(name: 'Named list', values: ['a <b>', 'c'])
+      enum = dcf_enum_field(name: 'Named enum', names: ['x & y', 'z'])
+      id = enum.enumerations.order(:position).first.id
+
+      { list => [{ value: 'a <b>' }, 'a <b>'], enum => [{ enumeration_id: id }, 'x & y'] }.each do |field, (params, name)|
+        delete custom_field_configuration_remove_value_path(project, field), params: params
+        expect(response).to have_http_status(422), field.name
+        texts = confirm_panel.css('p').map { |paragraph| paragraph.text.squish }
+        expect(texts).to include("#{I18n.t(:button_delete)}: #{name}"), field.name
+      end
+    end
+
+    it 'offers Cancel, which shows the values without the panel and changes nothing' do
+      field = dcf_list_field(name: 'Cancelled list', values: %w[a b])
+      delete custom_field_configuration_remove_value_path(project, field), params: { value: 'a' }
+      cancel = confirm_panel.css('form a').find { |link| link.text == I18n.t(:button_cancel) }
+      expect(cancel['href']).to eq(custom_field_configuration_field_path(project, field))
+
+      get cancel['href']
+      expect(response).to have_http_status(200)
+      expect(confirm_panel).to be_nil
+      expect(field.reload.possible_values).to eq(%w[a b])
+    end
+
+    it 'offers Cancel for a rename too, and names no value to remove there' do
+      field = dcf_list_field(name: 'Renamed list', values: %w[a b])
+      patch custom_field_configuration_rename_value_path(project, field), params: { old_value: 'a', new_value: 'z' }
+      expect(response).to have_http_status(422)
+      expect(confirm_panel.css('form a').map(&:text)).to eq([I18n.t(:button_cancel)])
+      expect(confirm_panel.text).not_to include("#{I18n.t(:button_delete)}:")
+    end
+
+    it 'offers Cancel for a sort, and Cancel keeps the search and the page' do
+      field = dcf_list_field(name: 'Long list', values: (1..600).map { |i| "v#{i}" })
+      patch sort_path(field), params: { direction: 'desc' }
+      expect(panel_form.css('a').map { |link| [link.text, link['href']] }).to eq([[I18n.t(:button_cancel), show_path(field)]])
+
+      delete custom_field_configuration_remove_value_path(project, field), params: { value: 'v30', q: 'v', page: 2 }
+      expect(panel_form.at_css('a')['href']).to eq(show_path(field, q: 'v', page: 2))
+    end
+  end
 end
