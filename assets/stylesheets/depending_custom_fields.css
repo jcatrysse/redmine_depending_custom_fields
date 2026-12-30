@@ -110,6 +110,17 @@
   gap: 4px;
 }
 
+/* The error of a save: as wide as the fields, one line per message. */
+.cf-wizard .cf-wizard-save-error {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin: 6px 0;
+  padding: 6px 8px 6px 30px; /* room for the icon of core */
+  font-size: 1em;
+  white-space: pre-line;
+}
+
 /* on a phone the panel lies over the menu: there is no room beside it */
 @media screen and (max-width: 899px) {
   #cf-wizard-container {

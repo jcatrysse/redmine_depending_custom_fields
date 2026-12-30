@@ -26,7 +26,8 @@ module RedmineDependingCustomFields
           window.DependingCustomFieldData = #{mapping.to_json};
           window.ContextMenuWizardConfig = #{
             {
-              basePath: base_path
+              basePath: base_path,
+              saveFailed: ::I18n.t(:error_save_failed)
             }.to_json
           };
         JS

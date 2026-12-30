@@ -24,6 +24,12 @@ RSpec.describe RedmineDependingCustomFields::Hooks::ViewLayoutsBaseHtmlHeadHook 
     )
   end
 
+  it 'gives the wizard the text of a failed save in the language of the user' do
+    I18n.with_locale(:nl) do
+      expect(hook.view_layouts_base_html_head).to include('"saveFailed":"De wijziging kon niet worden opgeslagen."')
+    end
+  end
+
   it 'provides JSON with the expected structure' do
     html = hook.view_layouts_base_html_head
     fragment = Nokogiri::HTML.fragment(html)

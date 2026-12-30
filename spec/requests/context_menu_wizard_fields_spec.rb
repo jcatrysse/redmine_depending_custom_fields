@@ -63,4 +63,76 @@ RSpec.describe 'Context menu wizard fields', type: :request do
     expect(wizard).to eq([['Wizard parent'], ['Wizard parent', 'Wizard child']])
     expect(wizard([issue, other])).to eq([['Wizard parent'], ['Wizard parent']])
   end
+
+  describe 'the values the panel opens on' do
+    before { CustomField.find(parent.id).update!(default_value: 'B') }
+
+    def panel(issues, entry = parent)
+      get '/issues/context_menu', params: { ids: issues.map(&:id) }
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).at_css(%(form.cf-wizard-form[data-parent-id="#{entry.id}"]))
+    end
+
+    def selected(form)
+      form.css('select').map { |select| select.css('option[selected]').pluck('value') }
+    end
+
+    # What a browser submits: a single select without a selected option sends its first.
+    def save(form)
+      entries = form.css('input[type=hidden]').map { |input| [input['name'], input['value'].to_s] }
+      form.css('select').each do |select|
+        chosen = select.css('option[selected]')
+        chosen = [select.at_css('option')] if chosen.empty? && !select['multiple']
+        chosen.each { |option| entries << [select['name'], option['value'].to_s] }
+      end
+      post '/depending_custom_fields/save', params: URI.encode_www_form(entries)
+      expect(response).to have_http_status(:ok)
+    end
+
+    def stored(target)
+      target.reload
+      [parent, child].map { |field| target.custom_field_value(field).to_s }
+    end
+
+    it 'are those of the one issue, for the dependent field as well, and a save changes nothing' do
+      form = panel([issue])
+      expect(selected(form)).to eq([%w[A], %w[a1]])
+
+      expect { save(form) }.not_to change(Journal, :count)
+      expect(stored(issue)).to eq(%w[A a1])
+    end
+
+    it 'are (No change) for an empty field of one issue, whatever its default' do
+      empty = dcf_real_issue(project.reload, parent => '', child => '')
+      form = panel([empty])
+      expect(selected(form)).to eq([[''], ['']])
+
+      expect { save(form) }.not_to change(Journal, :count)
+      expect(stored(empty)).to eq(['', ''])
+    end
+
+    it 'are (No change) for issues with different values, and a save changes nothing' do
+      issues = [issue, dcf_real_issue(project.reload, parent => 'B', child => 'b1')]
+      form = panel(issues)
+      expect(selected(form)).to eq([[], []])
+
+      expect { save(form) }.not_to change(Journal, :count)
+      expect(issues.map { |target| stored(target) }).to eq([%w[A a1], %w[B b1]])
+    end
+
+    it 'are all the values of a multiple field, and the stored value of an enumeration' do
+      many = dcf_list_field(format: 'depending_list', name: 'Wizard many', values: %w[m1 m2 m3], parent: parent, multiple: true)
+      dcf_set_dependencies(many, value_dependencies: { 'A' => %w[m1 m2 m3] })
+      enum = dcf_enum_field(names: %w[Low High])
+      enum_child = dcf_enum_field(format: 'depending_enumeration', names: %w[Minor Blocker], parent: enum)
+      high = enum.enumerations.detect { |e| e.name == 'High' }.id.to_s
+      blocker = enum_child.enumerations.detect { |e| e.name == 'Blocker' }.id.to_s
+      dcf_set_dependencies(enum_child, value_dependencies: { high => [blocker] })
+      target = dcf_real_issue(project.reload, parent => 'A', child => 'a1', many => %w[m1 m3],
+                                              enum => high, enum_child => blocker)
+
+      expect(selected(panel([target]))).to eq([%w[A], %w[a1], %w[m1 m3]])
+      expect(selected(panel([target], enum))).to eq([[high], [blocker]])
+    end
+  end
 end

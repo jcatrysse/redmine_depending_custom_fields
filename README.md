@@ -44,8 +44,12 @@ access the wizard. Users who have the **Edit issues** permission will see a menu
 entry for each parent custom field that is valid for all selected issues.
 Choosing one of these entries expands the menu in place and shows cascading
 select boxes with a save button. Child fields are hidden from the normal menu so
-dependencies cannot be broken. The selected value is stored for every chosen
-issue once you click **Save**.
+dependencies cannot be broken. For one issue the fields open on the values of
+the issue; an empty field, and every field when more issues are selected, opens
+on "(No change)", never on the default value of the field. The value you select
+is stored for every chosen issue once you click **Save**; a field you do not
+change is left as it is. An issue that cannot be saved is reported in the
+wizard, which stays open.
 
 ## Installation
 

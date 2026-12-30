@@ -144,3 +144,10 @@
 * The page head carries the values of the fields the user can have on a form: not
   of fields that no role of the user shows and, on a site that requires a login,
   before the login only those of the registration form.
+* **The context menu wizard opens one issue on its own values, more issues on
+  "(No change)".** It opened on the default value of the field, and a save
+  without a choice wrote that default. Only what you change is saved. No
+  migration, no setting.
+* **An error on saving is shown in the context menu wizard**, not in an alert.
+* A context menu wizard that would end outside the window moves back into it, so
+  its button stays in sight.
