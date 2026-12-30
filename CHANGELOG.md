@@ -134,3 +134,4 @@
   Redmine's own bulk edit does.
 * **An import sets the extended user fields the importing user may edit**, as it
   does for the other custom fields.
+* Remove the unused route `/depending_custom_fields/options`.
