@@ -131,6 +131,7 @@ RSpec.describe 'Allowed values of an extended user field' do
       base = Class.new do
         define_method(:build_object) { |_row, _item| object }
         define_method(:row_value) { |row, key| key == "cf_#{field_id}" ? row : nil }
+        define_method(:user) { User.find(1) }
       end
       base.prepend(import)
       ->(text) { base.new.build_object(text, nil) }
@@ -157,6 +158,22 @@ RSpec.describe 'Allowed values of an extended user field' do
 
     it 'looks the users of time entries up as well' do
       expect(TimeEntryImport.ancestors).to include(RedmineDependingCustomFields::Patches::IssueImportPatch)
+    end
+
+    it 'sets the fields of a time entry the importing user may edit' do
+      importer = member_of_group('importer')
+      role = dcf_create_role(permissions: [:log_time, :import_time_entries])
+      dcf_add_member(importer, project, role)
+      fields = [{}, { visible: false, role_ids: [dcf_create_role.id] }].map do |attributes|
+        TimeEntryCustomField.create!({ name: "Expert-#{SecureRandom.hex(3)}", field_format: 'extended_user',
+                                       group_ids: [group.id.to_s], show_active: true }.merge(attributes))
+      end
+      import = TimeEntryImport.new(user: importer)
+      import.settings = { 'mapping' => { 'project_id' => project.id.to_s, 'hours' => '0',
+                                         "cf_#{fields[0].id}" => '1', "cf_#{fields[1].id}" => '1' } }
+      entry = import.send(:build_object, ['1', offered.login], 1)
+
+      expect(fields.map { |f| entry.custom_field_value(f).to_s }).to eq([offered.id.to_s, ''])
     end
   end
 end

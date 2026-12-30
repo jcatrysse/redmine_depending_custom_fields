@@ -3,9 +3,10 @@ module RedmineDependingCustomFields
     module IssueImportPatch
       def build_object(row, item)
         issue = super
-        return issue unless issue.respond_to?(:custom_field_values)
+        return issue unless issue.respond_to?(:editable_custom_field_values)
 
-        issue.custom_field_values.each do |cfv|
+        # the fields core's import writes: those the importing user may edit
+        issue.editable_custom_field_values(user).each do |cfv|
           cf = cfv.custom_field
           next unless cf.field_format == RedmineDependingCustomFields::FIELD_FORMAT_EXTENDED_USER
 

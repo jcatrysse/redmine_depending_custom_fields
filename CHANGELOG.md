@@ -132,6 +132,8 @@
   entries. No migration, no setting.
 * **The context menu wizard offers and saves the fields the user may edit**, as
   Redmine's own bulk edit does.
+* **An import sets the extended user fields the importing user may edit**, as it
+  does for the other custom fields.
 * **Fix HTTP 500 on Project → Settings next to plugins that prepend
   `project_settings_tabs`** (redmine_agile, redmine_contacts). The settings-tab
   patch used an `alias_method` chain; loaded after their prepend, the alias
