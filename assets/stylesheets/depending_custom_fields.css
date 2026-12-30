@@ -1,40 +1,21 @@
-.dependencies-matrix th { text-align: left; }
-.dependencies-matrix__child {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  transform: rotate(180deg);
-  white-space: nowrap;
-  padding: 6px 4px;
+/* Issue-form runtime. Core's em.info and
+   .check_box_group label set display:block, which beats [hidden]. */
+em.info.dcf-hint[hidden] { display: none; }
+.check_box_group label[hidden] { display: none; }
+em.info.dcf-hint.dcf-hint--legacy { color: #9a5b00; }
+em.info.dcf-hint.dcf-hint--locked { color: #a33; }
+p.dcf-hidden { display: none !important; } /* themes may set p display */
+select[data-dcf-state="legacy"],
+.check_box_group[data-dcf-state="legacy"] {
+  outline: 1px dashed #c98a00;
+  outline-offset: 1px;
 }
-
-.dependencies-defaults-container {
-  display: inline-block;
-  max-width: 100%;
+select.dcf-auto-applied {
+  outline: 1px dashed #3e5b76;
+  outline-offset: 1px;
 }
-
-.dependencies-defaults {
-  table-layout: auto;
-  width: auto;
-}
-
-.dependencies-defaults__parent {
-  white-space: nowrap;
-  text-align: left;
-}
-
-.cf-wizard-spinner {
-  width: 24px;
-  height: 24px;
-  border: 3px solid #ccc;
-  border-top-color: #000;
-  border-radius: 50%;
-  animation: cf-spin 1s linear infinite;
-  margin: 10px auto;
-}
-
-@keyframes cf-spin {
-  to { transform: rotate(360deg); }
-}
+option.dcf-legacy-option,
+label.dcf-legacy-option { font-style: italic; }
 
 /* context menu wizard panel */
 .cf-wizard {
@@ -56,12 +37,6 @@
   position: absolute;
 }
 
-#context-menu.cf-has-wizard ul.cf-wizard {
-  width: auto !important;
-  min-width: unset !important;
-  max-width: none !important;
-}
-
 .context-menu.cf-wizard {
   list-style: none;
 }
@@ -72,7 +47,7 @@
 }
 
 .cf-wizard .cf-col {
-  margin-right: 10px;
+  margin-inline-end: 10px;
   display: flex;
   flex-direction: column;
 }
@@ -80,18 +55,33 @@
 .cf-wizard .cf-wizard-field {
   display: flex;
   flex-direction: column;
-  margin-bottom: 4px;
+  margin-block-end: 8px;
 }
 
 .cf-wizard .field-description {
   display: block;
   margin-bottom: 2px;
+  font-weight: bold; /* as core's bulk edit labels */
 }
 
 .cf-wizard label {
   display: block;
   font-weight: bold;
   margin-bottom: 2px;
+}
+
+/* An implicit label wraps the field name and its select. */
+.cf-wizard .cf-wizard-label {
+  display: flex;
+  flex-direction: column;
+  font-weight: normal;
+}
+
+.cf-wizard em.dcf-hint {
+  display: block;
+  max-width: 260px;
+  white-space: normal;
+  margin-block-end: 4px; /* space before the next field */
 }
 
 .cf-wizard select {
@@ -121,27 +111,13 @@
   }
 }
 
+/* The loading text and the load failure message of the wizard body. */
+.cf-wizard .cf-wizard-loading,
+.cf-wizard .cf-wizard-error {
+  margin: 4px 6px;
+  white-space: nowrap;
+}
 
-/* Project-level custom field configuration */
-.dcf-scope-badge { display: inline-block; padding: 0 .4em; border-radius: 3px; font-size: .85em; }
-.dcf-scope-global { background: #c62828; color: #fff; }
-.dcf-scope-shared { background: #ef6c00; color: #fff; }
-.dcf-scope-project { background: #2e7d32; color: #fff; }
-.dcf-confirm-panel ul { margin: .5em 0; }
-.dcf-status-success { color: #2e7d32; }
-.dcf-status-failed { color: #c62828; }
-.dcf-status-neutral { color: #555; }
-.dcf-inline-form { display: inline; }
-.dcf-dependencies-matrix td.center { text-align: center; }
 @media screen and (max-width: 899px) {
   .dcf-config-overview > .autoscroll { clear: both; }
-}
-/* Drag handle is only useful once the sortable is initialised, so it stays
-   hidden until the JS enables it rather than sitting there inert. Icon and
-   cursor come from core .icon-sort-handle. */
-.dcf-values .dcf-sort-handle { display: none; }
-.dcf-values-sortable .dcf-sort-handle {
-  display: inline-block;
-  vertical-align: middle;
-  cursor: move;
 }
