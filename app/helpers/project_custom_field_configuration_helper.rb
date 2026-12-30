@@ -3,7 +3,12 @@ module ProjectCustomFieldConfigurationHelper
   # preloaded so the inline settings tab avoids N+1 (fix #13). Rendered via this
   # helper because ProjectsController#settings does not set this feature's ivars.
   def dcf_relevant_custom_fields(project)
-    RedmineDependingCustomFields::FieldRelevance.relevant_fields(project)
+    hidden_ids = dcf_hidden_field_ids(project)
+    RedmineDependingCustomFields::FieldRelevance.relevant_fields(project).reject { |f| hidden_ids.include?(f.id) }
+  end
+
+  def dcf_hidden_field_ids(project)
+    @dcf_hidden_field_ids ||= RedmineDependingCustomFields::FieldRelevance.hidden_field_ids(project)
   end
 
   # The first part of every page title: the way back to the settings tab.
@@ -21,7 +26,8 @@ module ProjectCustomFieldConfigurationHelper
   end
 
   def dcf_dependency_capable?(field)
-    RedmineDependingCustomFields::FieldRelevance.dependency_capable?(field)
+    RedmineDependingCustomFields::FieldRelevance.dependency_capable?(field) &&
+      dcf_hidden_field_ids(@project).exclude?(field.parent_custom_field_id.to_i)
   end
 
   # Scope of a field relative to +project+: :global / :shared / :project.

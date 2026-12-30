@@ -85,6 +85,8 @@ class ProjectCustomFieldConfigurationController < ApplicationController
   def audit
     scope = RedmineDependingCustomFields::ConfigAuditEvent
             .where(project_id: @project.id).order(created_at: :desc, id: :desc)
+    # a row without a field stays, which NOT IN alone would drop
+    scope = scope.where(custom_field_id: nil).or(scope.where.not(custom_field_id: hidden_field_ids))
     @event_count = scope.count
     @paginator = Redmine::Pagination::Paginator.new(@event_count, 25, params[:page])
     @events = scope.limit(@paginator.per_page).offset(@paginator.offset).to_a
@@ -101,7 +103,8 @@ class ProjectCustomFieldConfigurationController < ApplicationController
   def find_field
     @field = CustomField.find_by(id: params[:field_id])
     return render_field_error(:error_field_not_found, :not_found) unless @field
-    unless RedmineDependingCustomFields::FieldRelevance.in_project?(@field, @project)
+    unless RedmineDependingCustomFields::FieldRelevance.in_project?(@field, @project) &&
+           hidden_field_ids.exclude?(@field.id)
       return render_field_error(:error_field_not_found, :not_found)
     end
     unless RedmineDependingCustomFields::FieldRelevance.supported_format?(@field)
@@ -110,9 +113,19 @@ class ProjectCustomFieldConfigurationController < ApplicationController
   end
 
   def require_dependency_capable
-    return if RedmineDependingCustomFields::FieldRelevance.dependency_capable?(@field)
+    return if dependency_capable?
 
     render_field_error(:error_format_unsupported, :unprocessable_entity)
+  end
+
+  # The dependencies name the values of the parent, so the user must see both.
+  def dependency_capable?
+    RedmineDependingCustomFields::FieldRelevance.dependency_capable?(@field) &&
+      hidden_field_ids.exclude?(@field.parent_custom_field_id.to_i)
+  end
+
+  def hidden_field_ids
+    @hidden_field_ids ||= RedmineDependingCustomFields::FieldRelevance.hidden_field_ids(@project)
   end
 
   def require_active_project
@@ -156,7 +169,7 @@ class ProjectCustomFieldConfigurationController < ApplicationController
     @field.reload
     @state_hash = RedmineDependingCustomFields::BaseService.state_hash(@field)
     @show_usage = params[:show_usage].present?
-    @dependency_capable = RedmineDependingCustomFields::FieldRelevance.dependency_capable?(@field)
+    @dependency_capable = dependency_capable?
     if RedmineDependingCustomFields::FieldRelevance.enum_family?(@field)
       @enumerations = @field.enumerations.order(:position).to_a
     else

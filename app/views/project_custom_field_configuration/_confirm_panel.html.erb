@@ -4,9 +4,10 @@
     <li><%= l(:label_usage_this_project) %>: <%= impact.usage_here %></li>
     <li><%= l(:label_usage_other_projects) %>: <%= impact.usage_other %></li>
     <li><%= l(:label_dependency_references) %>: <%= impact.own_dep_refs + impact.parent_key_refs %></li>
-    <% if impact.affected_child_fields.any? %>
+    <% child_fields = impact.affected_child_fields.reject { |f| dcf_hidden_field_ids(@project).include?(f.id) } %>
+    <% if child_fields.any? %>
       <li><%= l(:label_affected_child_fields) %>:
-        <%= impact.affected_child_fields.map(&:name).join(', ') %></li>
+        <%= child_fields.map(&:name).join(', ') %></li>
     <% end %>
   </ul>
 
