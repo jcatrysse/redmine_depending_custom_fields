@@ -1,5 +1,8 @@
 <div class="flash warning dcf-confirm-panel">
   <p><strong><%= l(:text_confirm_cross_project_change) %></strong></p>
+  <% if pending_action.to_s == 'remove_value' %>
+    <p><%= l(:button_delete) %>: <strong><%= dcf_value_name(@field, impact.value) %></strong></p>
+  <% end %>
   <ul>
     <li><%= l(:label_usage_this_project) %>: <%= impact.usage_here %></li>
     <li><%= l(:label_usage_other_projects) %>: <%= impact.usage_other %></li>
@@ -31,5 +34,6 @@
         <%= l(:text_dcf_confirm_understand) %></label>
     </p>
     <%= submit_tag l(:button_apply) %>
+    <%= link_to l(:button_cancel), custom_field_configuration_field_path(@project, @field) %>
   <% end %>
 </div>

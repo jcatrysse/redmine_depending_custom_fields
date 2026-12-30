@@ -91,6 +91,13 @@ module ProjectCustomFieldConfigurationHelper
                 title: l(:button_sort))
   end
 
+  # The name of a value key: the option of a list, the name of an enumeration id.
+  def dcf_value_name(field, key)
+    return key unless RedmineDependingCustomFields::FieldRelevance.enum_family?(field)
+
+    field.enumerations.find(key).name
+  end
+
   # The data attributes of Delete per value key, so a value nobody uses gets one
   # question: the browser asks nothing where the confirmation panel does, for a
   # shared or global field and for a value that dependencies name
