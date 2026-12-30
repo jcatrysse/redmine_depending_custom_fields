@@ -1,36 +1,26 @@
+<%# Same type and family, without the field and its descendants (the current parent stays); one topology load per render, also read by the editor's required warning. -%>
+<% dcf_index = @custom_field.new_record? ? nil : RedmineDependingCustomFields::FieldIndex.load %>
+<% dcf_editor = RedmineDependingCustomFields::DependencyEditorConfig.for_admin(@custom_field, self, index: dcf_index) %>
 <p>
   <%= f.text_area :possible_values, :value => @custom_field.possible_values.to_a.join("\n"), :rows => 15, :required => true %>
   <em class="info"><%= l(:text_custom_field_possible_values_info) %></em>
 </p>
-<% if @custom_field.parent_custom_field_id.blank? %>
-  <p><%= f.text_field(:default_value) %></p>
-<% end %>
+<%# Always rendered, hidden while a parent is set; the editor toggles it live. -%>
+<%= content_tag :p, class: ('dcf-hidden' if dcf_editor.parent), data: { dcf_default_value_row: '' } do %><%= f.text_field(:default_value) %><% end %>
 <p><%= f.text_field :url_pattern, :size => 50, :label => :label_link_values_to %></p>
 <p>
   <%= f.select :parent_custom_field_id,
-               CustomField.where(field_format: ['list', RedmineDependingCustomFields::FIELD_FORMAT_DEPENDING_LIST],
-                                  type: @custom_field.type)
-                          .where.not(id: @custom_field.id)
-                          .map { |cf| [cf.name, cf.id.to_s] },
+               RedmineDependingCustomFields::DependencyRules.parent_candidates(@custom_field, index: dcf_index)
+                                                            .map { |cf| [cf.name, cf.id.to_s] },
                {include_blank: true},
                label: :field_parent_custom_field_id %>
 </p>
-<% if @custom_field.parent_custom_field_id.present? %>
-  <% parent_cf = CustomField.find_by(id: @custom_field.parent_custom_field_id) %>
-  <%= render partial: 'custom_fields/formats/dependencies_matrix',
-             locals: {parent_field: parent_cf, custom_field: @custom_field} %>
-  <%= render partial: 'custom_fields/formats/default_dependencies',
-             locals: {parent_field: parent_cf, custom_field: @custom_field} %>
-  <% if @custom_field.is_required? && parent_cf %>
-    <% dcf_mapping    = @custom_field.value_dependencies.to_h %>
-    <% dcf_uncovered  = parent_cf.possible_values_options
-                                  .map { |pv| (pv.is_a?(Array) ? pv[1] : pv).to_s }
-                                  .reject(&:blank?)
-                                  .select { |pv| Array(dcf_mapping[pv]).empty? } %>
-    <% if dcf_uncovered.any? %>
-      <p class="icon icon-warning"><%= l(:warning_required_child_no_options) %></p>
-    <% end %>
-  <% end %>
+<% dcf_cycle_ids = dcf_index ? RedmineDependingCustomFields::DependencyRules.cycle_member_ids(@custom_field, index: dcf_index) : [] %>
+<% if dcf_cycle_ids.any? %>
+  <% dcf_cycle_names = CustomField.where(id: dcf_cycle_ids).pluck(:id, :name).to_h %>
+  <% dcf_cycle_warning = l(:warning_dcf_parent_cycle, fields: dcf_cycle_ids.map { |id| dcf_cycle_names[id] }.compact.join(', ')) %>
+  <p class="icon icon-warning"><%= respond_to?(:sprite_icon) ? sprite_icon('warning', dcf_cycle_warning) : dcf_cycle_warning %></p>
 <% end %>
 <p><%= f.check_box :hide_when_disabled, label: :field_hide_when_disabled %></p>
 <p><%= edit_tag_style_tag f %></p>
+<%= render 'depending_custom_fields/dependency_editor', editor: dcf_editor %>
