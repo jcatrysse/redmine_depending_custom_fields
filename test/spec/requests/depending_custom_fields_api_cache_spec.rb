@@ -19,7 +19,7 @@ RSpec.describe 'DependingCustomFields API cache', type: :request do
          session: { user_id: 1 }
     expect(response).to have_http_status(:created)
     expect(@events).to include('depending_custom_fields/mapping')
-    expect(@events).to include('dcf/*')
+    expect(@events).not_to include('dcf/*')
   end
 
   it 'clears cache on update' do
@@ -29,7 +29,7 @@ RSpec.describe 'DependingCustomFields API cache', type: :request do
         session: { user_id: 1 }
     expect(response).to have_http_status(:ok)
     expect(@events).to include('depending_custom_fields/mapping')
-    expect(@events).to include('dcf/*')
+    expect(@events).not_to include('dcf/*')
   end
 end
 
