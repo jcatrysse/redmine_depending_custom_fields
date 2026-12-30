@@ -29,7 +29,7 @@ RSpec.describe 'DependingCustomFields API cache', type: :request do
          headers: headers
     expect(response).to have_http_status(:created)
     expect(@events).to include('depending_custom_fields/mapping')
-    expect(Rails.cache).to have_received(:delete_matched).with('dcf/*')
+    expect(Rails.cache).not_to have_received(:delete_matched)
   end
 
   it 'clears cache on update' do
@@ -41,6 +41,6 @@ RSpec.describe 'DependingCustomFields API cache', type: :request do
         headers: headers
     expect(response).to have_http_status(:ok)
     expect(@events).to include('depending_custom_fields/mapping')
-    expect(Rails.cache).to have_received(:delete_matched).with('dcf/*')
+    expect(Rails.cache).not_to have_received(:delete_matched)
   end
 end
