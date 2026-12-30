@@ -138,3 +138,6 @@
 * A depending field can be saved with any cache store, Memcached included.
 * Project → Settings → Custom field configuration lists and opens the fields
   that the roles of the user show, as the issue page does.
+* The page head carries the values of the fields the user can have on a form: not
+  of fields that no role of the user shows and, on a site that requires a login,
+  before the login only those of the registration form.
