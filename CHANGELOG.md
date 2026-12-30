@@ -151,3 +151,6 @@
 * **An error on saving is shown in the context menu wizard**, not in an alert.
 * A context menu wizard that would end outside the window moves back into it, so
   its button stays in sight.
+* Removing a value nobody uses asks one question in the project settings. On a
+  shared or global field, and for a value that dependencies name, the browser
+  asked first and the confirmation panel asked again.

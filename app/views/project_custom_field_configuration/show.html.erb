@@ -3,6 +3,7 @@
 <%# Row identifiers in current display order — the reorder contract expects an
     exact permutation of this set (enumeration ids, or the list values). %>
 <% row_ids = enum_family ? @enumerations.map { |e| e.id.to_s } : @list_values.map(&:to_s) %>
+<% delete_data = dcf_delete_data(@field, row_ids, scope) %>
 
 <% content_for :header_tags do %>
   <%= javascript_include_tag 'dcf_value_reorder', plugin: 'redmine_depending_custom_fields' %>
@@ -74,7 +75,8 @@
                 <td class="reorder"><%= dcf_sort_handle if row_ids.length > 1 %></td>
                 <td>
                   <%= delete_link(custom_field_configuration_remove_value_path(
-                        @project, @field, enumeration_id: enum.id, state_hash: @state_hash)) %>
+                        @project, @field, enumeration_id: enum.id, state_hash: @state_hash),
+                                  data: delete_data[enum.id.to_s]) %>
                 </td>
               </tr>
             <% end %>
@@ -122,7 +124,7 @@
                 <%= button_to l(:button_delete), custom_field_configuration_remove_value_path(@project, @field),
                               method: :delete,
                               params: { value: value, state_hash: @state_hash },
-                              data: { confirm: l(:text_are_you_sure) }, class: 'small' %>
+                              data: delete_data[value.to_s], class: 'small' %>
               </td>
             </tr>
           <% end %>

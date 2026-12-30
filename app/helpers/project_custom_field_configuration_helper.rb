@@ -91,6 +91,17 @@ module ProjectCustomFieldConfigurationHelper
                 title: l(:button_sort))
   end
 
+  # The data attributes of Delete per value key, so a value nobody uses gets one
+  # question: the browser asks nothing where the confirmation panel does, for a
+  # shared or global field and for a value that dependencies name
+  # (RemoveValueService#guard_removal!).
+  def dcf_delete_data(field, keys, scope)
+    return keys.index_with { {} } unless scope == :project
+
+    refs = RedmineDependingCustomFields::UsageCalculator.page_refs(field)
+    keys.index_with { |key| refs[key].zero? ? { confirm: l(:text_are_you_sure) } : {} }
+  end
+
   # URL + HTTP method to re-submit a pending destructive operation with confirm.
   def dcf_confirm_target(action)
     case action.to_sym

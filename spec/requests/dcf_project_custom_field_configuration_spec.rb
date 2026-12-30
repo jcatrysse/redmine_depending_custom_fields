@@ -612,4 +612,51 @@ RSpec.describe 'Project custom field configuration', type: :request do
       expect(response.body).to include(I18n.t(:text_no_manageable_custom_fields))
     end
   end
+
+  # Delete on a value no issue uses: the browser question (data-confirm) or the
+  # confirmation panel of the server, never both and never neither.
+  describe 'one question for the removal of an unused value' do
+    def delete_question(key)
+      row = Nokogiri::HTML(response.body).css('table.dcf-values tr[data-dcf-value]').find { |tr| tr['data-dcf-value'] == key }
+      control = row.at_css('a[data-method=delete], input[name=_method][value=delete] ~ [type=submit]')
+      control['data-confirm']
+    end
+
+    def panel_for?(field, params)
+      delete custom_field_configuration_remove_value_path(project, field), params: params
+      expect(response).to have_http_status(302).or have_http_status(422)
+      response.status == 422 && Nokogiri::HTML(response.body).css('.dcf-confirm-panel').size == 1
+    end
+
+    before { allow(User).to receive(:current).and_return(dcf_manager(project)) }
+
+    [[:project, false], [:shared, true], [:global, true]].each do |scope, panel|
+      it "asks once for a list and a key/value field (#{scope})" do
+        projects = scope == :shared ? [project, dcf_create_project(name: 'Second')] : [project]
+        options = { is_for_all: scope == :global, projects: scope == :global ? [] : projects }
+        list = dcf_list_field(name: 'Once list', values: %w[a b], **options)
+        enum = dcf_enum_field(name: 'Once enum', names: %w[x y]).tap { |field| field.update!(options) }
+        id = enum.enumerations.order(:position).first.id.to_s
+
+        { list => ['a', { value: 'a' }], enum => [id, { enumeration_id: id }] }.each do |field, (key, params)|
+          get custom_field_configuration_field_path(project, field)
+          expect(delete_question(key)).to eq(panel ? nil : I18n.t(:text_are_you_sure)), field.name
+          expect(panel_for?(field, params)).to eq(panel), field.name
+        end
+      end
+    end
+
+    it 'asks once for a value that dependencies name, on both sides' do
+      options = { is_for_all: false, projects: [project] }
+      parent = dcf_list_field(name: 'Once parent', values: %w[A B], **options)
+      child = dcf_list_field(format: 'depending_list', name: 'Once child', values: %w[c1 c2], parent: parent, **options)
+      dcf_set_dependencies(child, value_dependencies: { 'A' => %w[c1] })
+
+      [[child, 'c1', true], [child, 'c2', false], [parent, 'A', true], [parent, 'B', false]].each do |field, key, panel|
+        get custom_field_configuration_field_path(project, field)
+        expect(delete_question(key)).to eq(panel ? nil : I18n.t(:text_are_you_sure)), key
+        expect(panel_for?(field, value: key)).to eq(panel), key
+      end
+    end
+  end
 end

@@ -66,6 +66,23 @@ module RedmineDependingCustomFields
       end
     end
 
+    # own_dep_refs plus parent_key_refs for every value of +field+, with the
+    # children loaded once. {key => count}, 0 for a key without any.
+    def page_refs(field)
+      refs = Hash.new(0)
+      if FieldRelevance.depending_format?(field)
+        [field.value_dependencies, field.default_value_dependencies].compact.each do |store|
+          store.each_value { |values| Array(values).each { |value| refs[value.to_s] += 1 } }
+        end
+      end
+      FieldRelevance.children_of(field).each do |child|
+        [child.value_dependencies, child.default_value_dependencies].compact.each do |store|
+          store.each_key { |key| refs[key.to_s] += 1 }
+        end
+      end
+      refs
+    end
+
     def affected_child_fields(field, parent_value)
       pv = parent_value.to_s
       FieldRelevance.children_of(field).select do |child|

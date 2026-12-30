@@ -316,7 +316,9 @@ required flag, tracker or project applicability.
   at the value being deactivated.
 * Editing a field shared with, or global to, other projects is allowed but
   surfaced with scope badges, a warning banner, an impact panel and a required
-  confirmation checkbox.
+  confirmation checkbox. The browser asks before the removal of a value only
+  when the field is used in this project alone and no dependency references the
+  value.
 * Every change — and every rejected attempt — is recorded in an append-only
   audit log, written in the same transaction as the change. Project managers see
   the audit for their project in the settings tab; administrators can view the
