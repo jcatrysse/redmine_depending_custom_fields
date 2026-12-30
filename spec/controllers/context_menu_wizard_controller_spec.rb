@@ -9,9 +9,11 @@ RSpec.describe ContextMenuWizardController, type: :controller do
     before do
       allow(relation).to receive(:find_each).and_yield(issue1).and_yield(issue2)
       allow(Issue).to receive(:where).and_return(relation)
+      allow(issue1).to receive(:init_journal)
       allow(issue1).to receive(:safe_attributes=)
       allow(issue1).to receive(:save)
       allow(issue1).to receive(:errors).and_return(double(any?: false, full_messages: []))
+      allow(issue2).to receive(:init_journal)
       allow(issue2).to receive(:safe_attributes=)
       allow(issue2).to receive(:save)
       allow(issue2).to receive(:errors).and_return(double(any?: false, full_messages: []))

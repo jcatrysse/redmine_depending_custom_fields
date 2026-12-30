@@ -16,7 +16,9 @@ class ContextMenuWizardController < ApplicationController
 
     errors = []
     @issues.find_each do |issue|
-      # as core's bulk update: only the fields the user may edit on this issue
+      # as core's bulk update: a journal, and only the fields the user may edit
+      # on this issue
+      issue.init_journal(User.current)
       issue.safe_attributes = { 'custom_field_values' => values }
       issue.save
       errors.concat(issue.errors.full_messages) if issue.errors.any?

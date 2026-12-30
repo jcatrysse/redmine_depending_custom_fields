@@ -152,6 +152,41 @@ RSpec.describe 'Context menu wizard save', type: :request do
     expect(stored(editable)).to eq('A')
   end
 
+  it 'records the change in the history of each changed issue, by the current user' do
+    second = dcf_real_issue(project, editable => 'B')
+
+    expect { post_values({ editable.id.to_s => 'B' }, [issue, second]) }.to change(Journal, :count).by(1)
+
+    journal = issue.journals.last
+    expect(journal.user).to eq(user)
+    expect(journal.details.map { |d| [d.property, d.prop_key, d.old_value, d.value] })
+      .to eq([['cf', editable.id.to_s, 'A', 'B']])
+    expect(second.journals).to be_empty
+  end
+
+  it 'mails the change as an issue update' do
+    watcher = member_with(role)
+    watcher.update!(mail: "#{watcher.login}@example.net", mail_notification: 'only_my_events')
+    issue.add_watcher(watcher)
+    allow(Setting).to receive(:notified_events).and_return(%w[issue_updated])
+    allow(ActionMailer::MailDeliveryJob).to receive(:queue_adapter)
+      .and_return(ActiveJob::QueueAdapters::InlineAdapter.new)
+    ActionMailer::Base.deliveries.clear
+
+    post_values(editable.id.to_s => 'B')
+
+    expect(ActionMailer::Base.deliveries.flat_map { |mail| mail.to + mail.bcc.to_a })
+      .to contain_exactly(issue.author.mail, watcher.mail)
+    expect(ActionMailer::Base.deliveries.first.text_part.decoded).to include("#{editable.name} changed from A to B")
+  end
+
+  it 'records nothing for an issue that is refused' do
+    expect { post_values(editable.id.to_s => 'not a value') }.not_to change(Journal, :count)
+
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(stored(editable)).to eq('A')
+  end
+
   it 'denies a member without the edit permission and writes nothing' do
     allow(User).to receive(:current).and_return(member_with(dcf_create_role(permissions: [:view_issues])))
 
