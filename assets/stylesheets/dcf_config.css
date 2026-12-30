@@ -1,0 +1,41 @@
+/* Project custom field configuration pages: each view
+   links this file through content_for :header_tags; the head hook never
+   does. Selectors are unchanged from depending_custom_fields.css, so theme
+   overrides still match. */
+.dcf-scope-badge { display: inline-block; padding: 0 .4em; border-radius: 3px; font-size: .85em; }
+.dcf-scope-global { background: #c62828; color: #fff; }
+.dcf-scope-shared { background: #ef6c00; color: #fff; }
+.dcf-scope-project { background: #2e7d32; color: #fff; }
+.dcf-confirm-panel ul { margin: .5em 0; }
+/* a confirmation request keeps
+   core's warning box and icon in the page's text colour, not the error-like
+   red of 7.0; the heading sits on the icon line. */
+.dcf-confirm-panel > .flash.warning { color: inherit; }
+.dcf-confirm-panel > .flash.warning > p:first-of-type { margin-block-start: .5em; }
+.dcf-status-success { color: #2e7d32; }
+.dcf-status-failed { color: #c62828; }
+.dcf-status-neutral { color: #555; }
+.dcf-inline-form { display: inline; }
+/* Drag handle is only useful once the sortable is initialised, so it stays
+   hidden until the JS enables it rather than sitting there inert. Icon and
+   cursor come from core .icon-sort-handle. */
+.dcf-values .dcf-sort-handle { display: none; }
+.dcf-values-sortable .dcf-sort-handle {
+  display: inline-block;
+  vertical-align: middle;
+  cursor: move;
+}
+
+/* Values page search, sort and page-mode note. */
+.dcf-values-filter fieldset { margin-bottom: .5em; }
+.dcf-values-toolbar { display: flex; flex-wrap: wrap; gap: .5em 1.5em; align-items: center; margin-bottom: .5em; }
+.dcf-values-toolbar form { display: inline; }
+.dcf-page-scope-note { color: #555; }
+
+/* The values and the audit tables read
+   from the start of the cell, as core's lists of names; the
+   two sort buttons form one group. */
+table.dcf-values th:first-child,
+table.dcf-values td:first-child,
+table.dcf-audit-list td { text-align: start; }
+.dcf-values-sort-group { display: inline-flex; gap: .3em; }

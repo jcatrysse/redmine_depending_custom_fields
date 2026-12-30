@@ -16,6 +16,7 @@ module RedmineDependingCustomFields
     end
 
     def add_list_value!(v)
+      check_value_length!(v)
       raise OperationError.new(:error_value_duplicate) if possible_values.include?(v)
 
       values = possible_values.dup
@@ -27,7 +28,7 @@ module RedmineDependingCustomFields
         values << v
       end
       field.possible_values = values
-      field.save!
+      save_field!(field)
 
       Outcome.new(after: { added: v, position: pos }, summary: "Added value '#{v}'",
                   affected_values_count: 0)
@@ -36,6 +37,7 @@ module RedmineDependingCustomFields
     # No duplicate check: enumerations are stored by id, and core allows two
     # values with the same name (e.g. one label under different parents).
     def add_enum_value!(v)
+      check_enum_name_length!(v)
       next_pos = (field.enumerations.maximum(:position) || 0) + 1
       CustomFieldEnumeration.create!(custom_field_id: field.id, name: v, position: next_pos, active: true)
 

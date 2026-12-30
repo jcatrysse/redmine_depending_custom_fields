@@ -7,16 +7,19 @@ class ProjectCustomFieldConfigurationController < ApplicationController
 
   menu_item :settings
 
+  AUDIT_COLUMNS = [:id, :project_id, :custom_field_id, :custom_field_name, :acting_user_id, :acting_user_name,
+                   :action, :status, :changes_summary, :error_message, :created_at].freeze
+
   before_action :find_project
   before_action :authorize
   before_action :ensure_audit_table
-  before_action :find_field, only: %i[show add_value rename_value remove_value
-                                       reorder_values update_enumerations set_default_value
-                                       edit_dependencies update_dependencies]
+  before_action :find_field, only: [:show, :add_value, :rename_value, :remove_value,
+                                     :reorder_values, :sort_values, :update_enumerations, :set_default_value,
+                                     :edit_dependencies, :update_dependencies]
   before_action :require_dependency_capable, only: %i[edit_dependencies update_dependencies]
-  before_action :require_active_project, only: %i[add_value rename_value remove_value
-                                                  reorder_values update_enumerations
-                                                  set_default_value update_dependencies]
+  before_action :require_active_project, only: [:add_value, :rename_value, :remove_value,
+                                                :reorder_values, :sort_values, :update_enumerations,
+                                                :set_default_value, :update_dependencies]
 
   # Overview lives inline in the Project → Settings tab; the canonical URL just
   # redirects there so there is a single overview surface (Integration §4).
@@ -48,6 +51,14 @@ class ProjectCustomFieldConfigurationController < ApplicationController
                             action: :reorder_values, notice: :notice_values_reordered)
   end
 
+  # Sort A-Z / Z-A. A field shared with other projects or global gets the
+  # confirmation panel; the buttons of a project-only field ask through
+  # data-confirm only.
+  def sort_values
+    perform_value_operation(RedmineDependingCustomFields::SortValuesService,
+                            action: :sort_values, notice: :notice_values_sorted)
+  end
+
   # Batch save of the enumeration table: names + positions + active flags in one
   # request, the way core's CustomFieldEnumerations#update_each works.
   def update_enumerations
@@ -64,32 +75,50 @@ class ProjectCustomFieldConfigurationController < ApplicationController
     prepare_dependencies
   end
 
+  # The service parses dependencies_json after its preamble authorized the user;
+  # a 422 reuses its parse result, a 409 parses once here. A missing
+  # confirmation of a shared or global field is no OperationError: the page
+  # comes back with the posted mapping dirty, the warning flash and the
+  # unchecked confirmation box, nothing written.
   def update_dependencies
-    RedmineDependingCustomFields::DependencyMappingService.new(
+    service = RedmineDependingCustomFields::DependencyMappingService.new(
       project: @project, field: @field, user: User.current,
       params: dependency_params, request: request
-    ).call
-    flash[:notice] = l(:notice_dependencies_saved)
+    )
+    service.call
+    flash[:notice] = translate_error(:notice_dependencies_saved)
     redirect_to custom_field_configuration_field_dependencies_path(@project, @field)
+  rescue RedmineDependingCustomFields::ConfirmationRequired
+    flash.now[:warning] = translate_error(:text_confirm_cross_project_change)
+    prepare_dependencies(posted: posted_payload(service))
+    render :edit_dependencies, status: dcf_status_code(:unprocessable_entity)
   rescue RedmineDependingCustomFields::OperationError => e
     case e.http_status
     when :forbidden then deny_access
     when :not_found then render_404
     else
-      flash.now[:error] = translate_error(e.key)
-      prepare_dependencies
-      render :edit_dependencies, status: e.http_status
+      flash.now[:error] = translate_error(e)
+      if e.http_status == :conflict
+        prepare_dependencies(conflict: conflict_payload)
+        flash.now[:error] = translate_error(:error_dcf_stale_dependencies) if @conflict_payload
+      else
+        prepare_dependencies(posted: posted_payload(service))
+      end
+      render :edit_dependencies, status: dcf_status_code(e.http_status)
     end
   end
 
+  # The page loads only the columns the view shows; the count stays on the
+  # unselected scope. Rows of a field the user may not see, or of a deleted
+  # field, are left out; an administrator sees every row.
   def audit
     scope = RedmineDependingCustomFields::ConfigAuditEvent
             .where(project_id: @project.id).order(created_at: :desc, id: :desc)
-    # a row without a field stays, which NOT IN alone would drop
-    scope = scope.where(custom_field_id: nil).or(scope.where.not(custom_field_id: hidden_field_ids))
+    scope = scope.where(custom_field_id: [nil, *audit_field_ids(scope)]) unless User.current.admin?
     @event_count = scope.count
-    @paginator = Redmine::Pagination::Paginator.new(@event_count, 25, params[:page])
-    @events = scope.limit(@paginator.per_page).offset(@paginator.offset).to_a
+    page = RedmineDependingCustomFields::ValuesPage.coerce_page(params[:page])
+    @paginator = Redmine::Pagination::Paginator.new(@event_count, 25, page)
+    @events = scope.select(AUDIT_COLUMNS).limit(@paginator.per_page).offset(@paginator.offset).to_a
   end
 
   private
@@ -100,11 +129,13 @@ class ProjectCustomFieldConfigurationController < ApplicationController
     render_404
   end
 
+  # A field the user may not see answers like an unknown one
+  # (UsageCalculator.nameable?).
   def find_field
     @field = CustomField.find_by(id: params[:field_id])
     return render_field_error(:error_field_not_found, :not_found) unless @field
     unless RedmineDependingCustomFields::FieldRelevance.in_project?(@field, @project) &&
-           hidden_field_ids.exclude?(@field.id)
+           RedmineDependingCustomFields::UsageCalculator.nameable?(@field, @project, User.current)
       return render_field_error(:error_field_not_found, :not_found)
     end
     unless RedmineDependingCustomFields::FieldRelevance.supported_format?(@field)
@@ -113,19 +144,9 @@ class ProjectCustomFieldConfigurationController < ApplicationController
   end
 
   def require_dependency_capable
-    return if dependency_capable?
+    return if RedmineDependingCustomFields::FieldRelevance.dependency_capable?(@field)
 
     render_field_error(:error_format_unsupported, :unprocessable_entity)
-  end
-
-  # The dependencies name the values of the parent, so the user must see both.
-  def dependency_capable?
-    RedmineDependingCustomFields::FieldRelevance.dependency_capable?(@field) &&
-      hidden_field_ids.exclude?(@field.parent_custom_field_id.to_i)
-  end
-
-  def hidden_field_ids
-    @hidden_field_ids ||= RedmineDependingCustomFields::FieldRelevance.hidden_field_ids(@project)
   end
 
   def require_active_project
@@ -135,92 +156,164 @@ class ProjectCustomFieldConfigurationController < ApplicationController
     render_error(message: translate_error(:error_project_archived), status: :forbidden)
   end
 
-  # Fail closed when the audit table is missing (migration not run) — never
+  # Fail closed when the audit table is missing (migration not run): never
   # apply an un-auditable change (Audit Spec §10, Product §16).
   def ensure_audit_table
     return if RedmineDependingCustomFields::ConfigAuditEvent.table_exists?
 
-    render_error(message: l(:error_dcf_audit_table_missing), status: :internal_server_error)
+    render_error(message: translate_error(:error_dcf_audit_table_missing), status: :internal_server_error)
   end
 
   def perform_value_operation(klass, action:, notice:)
     klass.new(project: @project, field: @field, user: User.current,
               params: value_params, request: request).call
-    flash[:notice] = l(notice)
-    redirect_to custom_field_configuration_field_path(@project, @field)
+    flash[:notice] = translate_error(notice)
+    redirect_to custom_field_configuration_field_path(@project, @field, redirect_state(action))
   rescue RedmineDependingCustomFields::ConfirmationRequired => e
     @impact = e.impact
     @pending_action = action
     @pending_params = value_params
     prepare_show
-    render :show, status: :unprocessable_entity
+    render :show, status: dcf_status_code(:unprocessable_entity)
   rescue RedmineDependingCustomFields::OperationError => e
     case e.http_status
     when :forbidden then deny_access
     when :not_found then render_404
     else
-      flash.now[:error] = translate_error(e.key)
+      flash.now[:error] = translate_error(e)
       prepare_show
-      render :show, status: e.http_status
+      render :show, status: dcf_status_code(e.http_status)
     end
   end
 
+  # Show and every re-render read q and page from the request (posted or
+  # in the query string), so a refused operation shows the same page.
   def prepare_show
     @field.reload
     @state_hash = RedmineDependingCustomFields::BaseService.state_hash(@field)
     @show_usage = params[:show_usage].present?
-    @dependency_capable = dependency_capable?
-    if RedmineDependingCustomFields::FieldRelevance.enum_family?(@field)
-      @enumerations = @field.enumerations.order(:position).to_a
-    else
-      @list_values = Array(@field.possible_values)
-    end
+    @dependency_capable = helpers.dcf_dependency_capable?(@field)
+    @values_page = RedmineDependingCustomFields::ValuesPage.new(@field, q: params[:q], page: params[:page],
+                                                                         per_page: per_page_option)
+    @rows = @values_page.rows
+    @usage = if @show_usage && RedmineDependingCustomFields::FieldRelevance.list_family?(@field)
+               RedmineDependingCustomFields::UsageCalculator.page_usage(@field, @rows.map(&:key), @project)
+             end
+    @default_options = @values_page.default_options
   end
 
-  def prepare_dependencies
-    @parent = CustomField.find_by(id: @field.parent_custom_field_id)
-    @parent_keys = parent_value_options(@parent)
-    @child_values = child_value_options(@field)
-    @value_dependencies = @field.value_dependencies || {}
-    @default_value_dependencies = @field.default_value_dependencies || {}
+  # Where a successful value operation returns: the posted q when it filters and
+  # page when above 1; add_value drops q and jumps to the page of the new value;
+  # sort_values keeps q and drops the page. An empty Hash gives the bare field
+  # path.
+  def redirect_state(action)
+    return add_value_state if action == :add_value
+    return RedmineDependingCustomFields::ValuesPage.state_for(params[:q], nil) if action == :sort_values
+
+    RedmineDependingCustomFields::ValuesPage.state_for(params[:q], params[:page])
+  end
+
+  # The page of the added value: its index among the reloaded list values
+  # (the value normalized as AddValueService does), or the last row for an
+  # enumeration (appended at the highest position). Only when paginated.
+  def add_value_state
+    @field.reload
+    options = RedmineDependingCustomFields::DependencyRules.value_options(@field)
+    index = if RedmineDependingCustomFields::FieldRelevance.enum_family?(@field)
+              options.size - 1
+            else
+              added = value_params[:value].to_s.strip
+              options.index { |(key, _label, _active)| key == added }
+            end
+    page = RedmineDependingCustomFields::ValuesPage.page_for_index(index, options.size, per_page_option)
+    page > 1 ? { page: page } : {}
+  end
+
+  # The ids of the fields with rows in +scope+ that the user may see.
+  def audit_field_ids(scope)
+    ids = scope.unscope(:order).distinct.pluck(:custom_field_id).compact
+    CustomField.where(id: ids).select do |field|
+      RedmineDependingCustomFields::UsageCalculator.nameable?(field, @project, User.current)
+    end.map(&:id)
+  end
+
+  # Every render reloads the field, so the state hash and the editor never come
+  # from an instance a failed save changed. +posted+ (a 422 after an ok parse)
+  # and +conflict+ (a 409) are ok parse results or nil.
+  def prepare_dependencies(posted: nil, conflict: nil)
+    @field.reload
     @state_hash = RedmineDependingCustomFields::BaseService.state_hash(@field)
+    @parent = RedmineDependingCustomFields::DependencyRules.parent_of(@field)
+    # The parent is named, and its values sent, only to a user who may see it
+    # (the naming rule); it is available when it is used in the project,
+    # whatever the standard-field setting, which limits value operations only.
+    # DependencyMappingService applies the same rule.
+    @parent_nameable = @parent.present? &&
+                       RedmineDependingCustomFields::UsageCalculator.nameable_child?(@parent, @field, @project,
+                                                                                    User.current)
+    @parent_available = @parent_nameable &&
+                        RedmineDependingCustomFields::FieldRelevance.in_project?(@parent, @project)
+    @posted_payload = posted
+    @conflict_payload = conflict
   end
 
-  # [key, label] pairs for the matrix axes.
-  def parent_value_options(cf)
-    return [] unless cf
-
-    value_options(cf)
+  # The service's ok parse result (no second parse); nil after a parser error
+  # and on the legacy path (there the posted mapping when only the confirmation
+  # is missing).
+  def posted_payload(service)
+    result = service&.parsed_payload
+    result&.ok? ? result : nil
   end
 
-  def child_value_options(cf)
-    value_options(cf)
-  end
+  # The 409 is raised in the service preamble before any parse, so this is
+  # the request's only parse, after authorization. A String only.
+  def conflict_payload
+    unparsed = params[:dependencies_json]
+    return nil unless unparsed.is_a?(String)
 
-  def value_options(cf)
-    if RedmineDependingCustomFields::FieldRelevance.enum_family?(cf)
-      cf.enumerations.order(:position).map { |e| [e.id.to_s, e.name] }
-    else
-      Array(cf.possible_values).map { |v| [v.to_s, v.to_s] }
-    end
+    result = RedmineDependingCustomFields::DependencyPayload.parse(unparsed)
+    result&.ok? ? result : nil
   end
 
   def value_params
     # `enumerations` arrives as a hash of hashes keyed by enumeration id; permit
     # only the three editable attributes per row (same shape core permits in
-    # CustomFieldEnumerationsController#update_each_params).
-    params.permit(:value, :position, :old_value, :new_value, :enumeration_id,
-                  :default_value, :confirm, :state_hash,
-                  ordered_values: [],
-                  enumerations: %i[name position active]).to_h.symbolize_keys
+    # CustomFieldEnumerationsController#update_each_params). direction
+    # (sort_values) and batch_scope (update_enumerations) are scalars; q and
+    # page are read from params, never permitted.
+    out = params.permit(:value, :position, :old_value, :new_value, :enumeration_id,
+                        :default_value, :confirm, :state_hash, :direction, :batch_scope,
+                        ordered_values: [],
+                        enumerations: %i[name position active]).to_h.symbolize_keys
+    # permit drops an Array or Hash batch_scope; a marker keeps it refused
+    # (422) instead of falling back to full mode. The value is never echoed.
+    out[:batch_scope] = :invalid if params.key?(:batch_scope) && !out.key?(:batch_scope)
+    # Next to numeric keys permit drops a non-numeric key or a non-Hash row;
+    # page mode refuses such a body (422) instead of saving the rest.
+    out[:enumerations] = :invalid if out[:batch_scope] == 'page' && dropped_rows?(out[:enumerations])
+    out
   end
 
+  def dropped_rows?(permitted)
+    unparsed = params[:enumerations]
+    return false unless unparsed.is_a?(ActionController::Parameters)
+
+    !permitted.is_a?(Hash) || permitted.size != unparsed.keys.size
+  end
+
+  # dependencies_json is passed on as posted (the service refuses anything
+  # but a String) and wins over the nested params, the deprecated fallback
+  # when the key is absent. confirm is passed on as posted on both paths;
+  # BaseService#confirmed? accepts a String only.
   def dependency_params
-    {
-      value_dependencies:         unsafe_hash(params[:value_dependencies]),
-      default_value_dependencies: unsafe_hash(params[:default_value_dependencies]),
-      state_hash:                 params[:state_hash]
-    }
+    out = { state_hash: params[:state_hash], confirm: params[:confirm] }
+    if params.key?(:dependencies_json)
+      out[:dependencies_json] = params[:dependencies_json]
+    else
+      out[:value_dependencies] = unsafe_hash(params[:value_dependencies])
+      out[:default_value_dependencies] = unsafe_hash(params[:default_value_dependencies])
+    end
+    out
   end
 
   def unsafe_hash(value)
@@ -234,7 +327,31 @@ class ProjectCustomFieldConfigurationController < ApplicationController
     end
   end
 
-  def translate_error(key)
-    l(key, default: key.to_s)
+  # Every flash and error page text of this controller goes through here.
+  # Redmine renders flash messages with html_safe and I18n does not escape, so
+  # each interpolation is escaped exactly once; the locale text is not. The
+  # result is a plain String. I18n option keys are never passed on
+  # (RESERVED_KEYS does not hold :locale, a keyword of I18n.t). Interpolated
+  # texts go to flash only: the error page escapes its message.
+  def translate_error(error_or_key)
+    if error_or_key.is_a?(RedmineDependingCustomFields::OperationError)
+      key = error_or_key.key
+      values = error_or_key.interpolations || {}
+    else
+      key = error_or_key
+      values = {}
+    end
+    escaped = values.each_with_object({}) do |(name, value), result|
+      option = name.to_sym
+      next if option == :locale || I18n::RESERVED_KEYS.include?(option)
+
+      result[option] = ERB::Util.html_escape(String.new(value.to_s)).to_str
+    end
+    l(key, escaped.merge(default: key.to_s))
+  end
+
+  # Numeric statuses: no Rack 3.1 deprecation warning for :unprocessable_entity.
+  def dcf_status_code(symbol)
+    symbol == :conflict ? 409 : 422
   end
 end

@@ -1,0 +1,32 @@
+<%# The links of a field in a closed project: what the editor shows, without a
+    control the server would refuse. %>
+<p class="info"><%= l(:field_parent_custom_field_id) %>: <strong><%= @parent.name %></strong></p>
+<% rules = RedmineDependingCustomFields::DependencyRules %>
+<% labels = rules.value_options(@field).to_h { |key, label, _active| [key, label] } %>
+<% rows = rules.value_options(@parent) %>
+<% if rows.empty? || labels.empty? %>
+  <p class="nodata"><%= l(:text_no_values) %></p>
+<% else %>
+  <% mapping = rules.mapping(@field) %>
+  <% defaults = rules.defaults(@field) %>
+  <div class="autoscroll">
+    <table class="list dcf-dependencies">
+      <thead>
+        <tr>
+          <th><%= @parent.name %></th>
+          <th><%= l(:label_dcf_values) %></th>
+          <th><%= l(:label_dcf_default) %></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% rows.each do |key, label, _active| %>
+          <tr>
+            <td class="name"><%= label %></td>
+            <td class="name"><%= labels.values_at(*Array(mapping[key])).compact.join(', ') %></td>
+            <td class="name"><%= labels.values_at(*Array(defaults[key])).compact.join(', ') %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

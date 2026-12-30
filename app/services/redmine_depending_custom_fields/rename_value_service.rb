@@ -19,14 +19,17 @@ module RedmineDependingCustomFields
       old = @params[:old_value].to_s
       nv = normalize(@params[:new_value])
       raise OperationError.new(:error_value_blank) if nv.blank?
+
+      # Before the confirmation and any write; a value stored before at
+      # that length may keep its name.
+      check_value_length!(nv) unless nv == old
       raise OperationError.new(:error_field_not_found, http_status: :not_found) unless possible_values.include?(old)
       raise OperationError.new(:error_value_duplicate) if nv != old && possible_values.include?(nv)
 
-      usage_here  = UsageCalculator.usage_here(field, old, project)
-      usage_other = UsageCalculator.usage_other(field, old, project)
+      usage_here, usage_other = UsageCalculator.usage_split(field, old, project)
       own_refs    = UsageCalculator.own_dep_refs(field, old)
-      parent_refs = UsageCalculator.parent_key_refs(field, old)
-      affected    = UsageCalculator.affected_child_fields(field, old)
+      parent_refs = UsageCalculator.parent_key_refs(field, old, children: dependent_children)
+      affected    = UsageCalculator.affected_child_fields(field, old, children: dependent_children)
 
       if !confirmed? && (usage_other.positive? || shared_or_global? || own_refs.positive? || parent_refs.positive?)
         raise ConfirmationRequired.new(build_impact(old, usage_here, usage_other, own_refs, parent_refs, affected))
@@ -34,9 +37,9 @@ module RedmineDependingCustomFields
 
       field.possible_values = possible_values.map { |x| x == old ? nv : x }
       field.default_value = nv if field.default_value.to_s == old
-      rows = CustomValue.where(custom_field_id: field.id, value: old).update_all(value: nv)
+      rows = UsageCalculator.value_rows(field, old).update_all(value: nv)
       rewrite_own_list_deps!(old, nv) if depending?
-      field.save!
+      save_field!(field)
 
       touched = cascade_parent_key!(old, nv, :rename)
 
@@ -53,6 +56,8 @@ module RedmineDependingCustomFields
 
       nv = normalize(@params[:new_value])
       raise OperationError.new(:error_value_blank) if nv.blank?
+
+      check_enum_name_length!(nv) unless nv == enum.name
 
       old = enum.name
       # Id-stable: renaming the name does not touch CustomValue, own deps, or

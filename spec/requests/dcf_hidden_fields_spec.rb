@@ -59,7 +59,7 @@ RSpec.describe 'Project custom field configuration of role-restricted fields', t
       expect(response.body).not_to include(path)
     end
     get path
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:ok)
     expect(response.body).not_to include('Open parent')
   end
 
