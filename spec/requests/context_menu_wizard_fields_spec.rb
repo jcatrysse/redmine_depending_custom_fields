@@ -31,13 +31,18 @@ RSpec.describe 'Context menu wizard fields', type: :request do
                                role_id: role.id, field_name: field.id.to_s, rule: 'readonly')
   end
 
-  # The parent entries of the menu and the fields their panels offer.
+  # The parent entries of the menu and the fields the wizard they open offers.
   def wizard(issues = [issue])
     get '/issues/context_menu', params: { ids: issues.map(&:id) }
     expect(response).to have_http_status(:ok)
     html = Nokogiri::HTML(response.body)
-    [html.css('li.cf-parent').map { |entry| entry.text.strip },
-     html.css('form.cf-wizard-form span.field-description').map(&:text)]
+    entries = html.css('li.cf-parent')
+    names = entries.flat_map do |entry|
+      get entry['data-wizard-url'], params: { parent_id: entry['data-parent-id'], ids: entry['data-issue-ids'].split(',') }
+      expect(response).to have_http_status(:ok)
+      Nokogiri::HTML(response.body).css('form.cf-wizard-form .field-description').map { |name| name.text.strip }
+    end
+    [entries.map { |entry| entry.text.strip }, names]
   end
 
   it 'offers a parent field with its dependent fields' do

@@ -2,7 +2,9 @@
 
 require_relative '../rails_helper'
 
-# The wizard only saves; its former options action is gone.
+# The context menu wizard 'options' action had no client and no visibility or
+# edit check, and was reachable over non-JSON formats because the API routes
+# only accept json. It is removed; only the wizard save stays.
 RSpec.describe 'Context menu wizard options endpoint', type: :request do
   fixtures :users
 

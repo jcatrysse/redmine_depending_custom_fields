@@ -1,7 +1,61 @@
+# Saves the values chosen in the context menu wizard. The former 'options'
+# action is removed: no client used it and it had no visibility check.
+#
+# Show answers the wizard body that context_menu_wizard.js fetches when the
+# wizard opens, with the rules of the context menu: login (session only, no API
+# key), every selected issue visible (403, core find_issues), the edit
+# permission for the attributes of every issue (core's attributes_editable?,
+# tracker permissions included, the ContextMenuHook gate, 403), one
+# SelectionGraph and ParentDetector for the current user. A root it does not
+# offer (not a root, hidden, unknown, no levels) and malformed parameters get
+# the same generic 404, so a hidden field cannot be told from a missing one.
+# Never cached (no-store).
 class ContextMenuWizardController < ApplicationController
+  # Prepended: run before Redmine's own callbacks, so a format extension of
+  # the body path is refused before a session or an API key is read, and
+  # every answer of show (errors and the login redirect included) is no-store.
+  prepend_before_action :refuse_format, only: :show
+  prepend_before_action :no_store, only: :show
   before_action :require_login
   before_action :find_issues, only: :save
   before_action :check_edit_permission, only: :save
+
+  helper :custom_fields
+  helper :context_menu_wizard
+
+  # Issue ids are integer columns.
+  MAX_ID = 2_147_483_647
+
+  def show
+    ids = requested_ids
+    root_id = requested_parent_id
+    return render_404 unless ids && root_id
+
+    issues = Issue.where(id: ids).preload(:project, :tracker, :status).to_a
+    return render_404 if issues.empty?
+
+    # The requested order (the menu entry's data-issue-ids), not the database's.
+    position = ids.each_with_index.to_h
+    issues.sort_by! { |issue| position[issue.id] }
+    return deny_access unless issues.all?(&:visible?)
+
+    user = User.current
+    return deny_access unless issues.all? { |issue| issue.attributes_editable?(user) }
+
+    detector = RedmineDependingCustomFields::ParentDetector
+    graph = RedmineDependingCustomFields::SelectionGraph.new(issues)
+    root = detector.for_issues(issues, graph: graph, user: user).detect { |cf| cf.id == root_id }
+    levels = root ? detector.wizard_levels(root, issues, graph: graph, user: user) : []
+    return render_404 if levels.empty?
+
+    render partial: 'depending_custom_fields/context_menu_wizard_form', formats: [:html], layout: false,
+           content_type: 'text/html',
+           locals: { parent_field: root, issues: issues, fields_hierarchy: levels }
+  rescue StandardError => e
+    # Fail closed as the menu hook does: the class only, never the message.
+    Rails.logger.warn("[DCF] context menu wizard failed: #{e.class}")
+    head :internal_server_error unless performed?
+  end
 
   def save
     values = extract_custom_field_values
@@ -14,17 +68,22 @@ class ContextMenuWizardController < ApplicationController
       return deny_access
     end
 
-    errors = []
+    failed = Hash.new { |hash, message| hash[message] = [] }
     @issues.find_each do |issue|
-      # as core's bulk update: a journal, and only the fields the user may edit
-      # on this issue
+      # As core bulk_update does: a journal for the history and the
+      # notifications, then safe_attributes=, which keeps only the custom fields
+      # the current user may edit on this issue (visible for the user's roles
+      # and not read-only by workflow).
       issue.init_journal(User.current)
       issue.safe_attributes = { 'custom_field_values' => values }
       issue.save
-      errors.concat(issue.errors.full_messages) if issue.errors.any?
+      issue.errors.full_messages.uniq.each { |message| failed[message] << issue.id }
     end
 
-    if errors.any?
+    if failed.any?
+      # One line per message with its issues, as core's bulk edit
+      # (bulk_edit_error_messages): 'City is invalid: #41, #42'.
+      errors = failed.map { |message, ids| "#{message}: #{ids.sort.map { |id| "##{id}" }.join(', ')}" }
       render json: { errors: errors }, status: :unprocessable_entity
     else
       head :ok
@@ -33,14 +92,50 @@ class ContextMenuWizardController < ApplicationController
 
   private
 
+  def no_store
+    response.headers['Cache-Control'] = 'no-store'
+  end
+
+  # The body path takes no format (the API formats belong to the API).
+  def refuse_format
+    head :not_found if params[:format].present?
+  end
+
+  # The ids as the core menu sends them (ids[]=1&ids[]=2) or a comma string,
+  # deduplicated; nil unless every element is a String of canonical digits
+  # within the id column (a Hash, nested Arrays, blanks, signs, separators
+  # and huge numbers included).
+  def requested_ids
+    unparsed = params[:ids]
+    list =
+      case unparsed
+      when Array then unparsed
+      when String then unparsed.split(',', -1)
+      end
+    return nil if list.blank? || !list.all? { |id| canonical_id?(id) }
+
+    list.map(&:to_i).uniq
+  end
+
+  def requested_parent_id
+    unparsed = params[:parent_id]
+    canonical_id?(unparsed) ? unparsed.to_i : nil
+  end
+
+  def canonical_id?(value)
+    value.is_a?(String) && value.length <= 10 &&
+      value.match?(RedmineDependingCustomFields::DependencyRules::CANONICAL_ID) && value.to_i <= MAX_ID
+  end
+
   def extract_custom_field_values
     permitted = params.permit(:fieldId, :value, issue: { custom_field_values: {} })
     raw_hash = permitted.dig(:issue, :custom_field_values)
 
+    # Only core's '__none__' marker clears a field; 'none' is an ordinary value.
     values = {}
     (raw_hash || {}).each do |fid, val|
       if val.is_a?(Array)
-        if val.delete('__none__') || val.delete('none')
+        if val.delete('__none__')
           values[fid.to_s] = ''
         else
           cleaned = val.reject(&:blank?)
@@ -48,7 +143,7 @@ class ContextMenuWizardController < ApplicationController
         end
       else
         next if val.blank?
-        values[fid.to_s] = (val == '__none__' || val == 'none') ? '' : val
+        values[fid.to_s] = val == '__none__' ? '' : val
       end
     end
 
@@ -56,7 +151,7 @@ class ContextMenuWizardController < ApplicationController
       fid = permitted[:fieldId].to_s
       val = permitted[:value]
       return {} if val.to_s.blank?
-      values[fid] = (val == '__none__' || val == 'none') ? '' : val
+      values[fid] = val == '__none__' ? '' : val
     end
 
     values
