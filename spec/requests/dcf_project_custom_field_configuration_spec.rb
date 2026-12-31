@@ -700,5 +700,12 @@ RSpec.describe 'Project custom field configuration', type: :request do
       expect(confirm_panel.css('form a').map(&:text)).to eq([I18n.t(:button_cancel)])
       expect(confirm_panel.text).not_to include("#{I18n.t(:button_delete)}:")
     end
+
+    it 'names the old and the new value of a rename, as it will be stored' do
+      field = dcf_list_field(name: 'Renamed list', values: ['a <b>', 'c'])
+      patch custom_field_configuration_rename_value_path(project, field), params: { old_value: 'a <b>', new_value: ' z & y ' }
+      expect(response).to have_http_status(422)
+      expect(confirm_panel.css('p').map { |paragraph| paragraph.text.squish }).to include("#{I18n.t(:button_rename)}: a <b> → z & y")
+    end
   end
 end

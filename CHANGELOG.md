@@ -154,5 +154,6 @@
 * Removing a value nobody uses asks one question in the project settings. On a
   shared or global field, and for a value that dependencies name, the browser
   asked first and the confirmation panel asked again.
-* The confirmation panel in the project settings names the value it removes and
-  has a **Cancel** link, which changes nothing.
+* The confirmation panel in the project settings names the value it removes, or
+  the old and the new name of a rename, and has a **Cancel** link, which changes
+  nothing.

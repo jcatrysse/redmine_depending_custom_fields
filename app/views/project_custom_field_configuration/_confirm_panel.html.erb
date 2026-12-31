@@ -2,6 +2,8 @@
   <p><strong><%= l(:text_confirm_cross_project_change) %></strong></p>
   <% if pending_action.to_s == 'remove_value' %>
     <p><%= l(:button_delete) %>: <strong><%= dcf_value_name(@field, impact.value) %></strong></p>
+  <% elsif pending_action.to_s == 'rename_value' %>
+    <p><%= l(:button_rename) %>: <strong><%= impact.value %> → <%= pending_params[:new_value].to_s.strip %></strong></p>
   <% end %>
   <ul>
     <li><%= l(:label_usage_this_project) %>: <%= impact.usage_here %></li>

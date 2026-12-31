@@ -318,8 +318,8 @@ required flag, tracker or project applicability.
   surfaced with scope badges, a warning banner, an impact panel and a required
   confirmation checkbox. The browser asks before the removal of a value only
   when the field is used in this project alone and no dependency references the
-  value. The panel names the value to remove, and **Cancel** closes it without
-  a change.
+  value. The panel names the value to remove, or the old and the new name, and
+  **Cancel** closes it without a change.
 * Every change — and every rejected attempt — is recorded in an append-only
   audit log, written in the same transaction as the change. Project managers see
   the audit for their project in the settings tab; administrators can view the
