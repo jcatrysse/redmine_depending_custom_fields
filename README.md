@@ -1250,9 +1250,9 @@ on the administration form.
   dependencies reference it; removing a value needs it also when the value
   is used in this project. The browser asks before the removal of a value only
   when the field is used in this project alone and no dependency references the
-  value. The panel names the value to remove, and **Cancel** closes it without
-  a change. On a shared or global field, dependency saves
-  (replace imports included) and the sort need it too, as a checkbox next to
+  value. The panel names the value to remove, or the old and the new name, and
+  **Cancel** closes it without a change. On a shared or global field,
+  dependency saves (replace imports included) and the sort need it too, as a checkbox next to
   **Save** on the dependency page and as the confirmation panel for the sort;
   on a field used only in this project they need none, and the sort
   asks the browser confirmation only. Drag-and-drop ordering, the Save of a
