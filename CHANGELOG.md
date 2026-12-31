@@ -206,3 +206,9 @@
 * **An extended user field says when the server checks its value**: only when it
   changes (the default, as before), or never. Also in the REST API as
   `value_check`. No migration.
+* **The context menu wizard no longer writes a default value over the value of an
+  issue.** A field with a default value opened on that default, so a save without
+  a choice changed the issue. Every field now opens on "(No change)". No
+  migration, no setting.
+* The context menu wizard follows the colours of the Material theme, so it is
+  readable in its dark mode.

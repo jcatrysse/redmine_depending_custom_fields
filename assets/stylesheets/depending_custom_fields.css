@@ -38,8 +38,8 @@
 
 /* context menu wizard panel */
 .cf-wizard {
-  background: #fff;
-  border: 1px solid #bbb;
+  background: var(--m-surface, #fff); /* the menu colours of the Material theme */
+  border: 1px solid var(--m-line, #bbb);
   box-shadow: 2px 2px 4px rgba(0,0,0,0.25);
   padding: 6px;
   display: inline-block;

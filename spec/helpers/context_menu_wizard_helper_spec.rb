@@ -13,7 +13,7 @@ RSpec.describe ContextMenuWizardHelper do
 
     it 'injects the data-field-id attribute into the select tag' do
       allow(helper_object).to receive(:custom_field_tag_for_bulk_edit)
-        .with('issue', cf, issues, cf.default_value)
+        .with('issue', cf, issues, nil)
         .and_return("<select name='cf'></select>")
 
       html = helper_object.render_custom_field(cf, issues)
