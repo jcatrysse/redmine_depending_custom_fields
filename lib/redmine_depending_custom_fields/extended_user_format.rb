@@ -135,7 +135,8 @@ module RedmineDependingCustomFields
     end
 
     def cast_single_value(custom_field, value, customized = nil)
-      User.find_by_id(value.to_i)
+      listed = customized.listed_extended_users if customized.is_a?(Issue)
+      listed ? listed.fetch(value.to_i) { |id| User.find_by_id(id) } : User.find_by_id(value.to_i)
     end
 
     def validate_single_value(custom_field, value, customized)

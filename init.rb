@@ -72,3 +72,5 @@ context_menu_controller =
 context_menu_controller.prepend RedmineDependingCustomFields::Patches::ContextMenusControllerPatch
 IssueImport.prepend RedmineDependingCustomFields::Patches::IssueImportPatch
 TimeEntryImport.prepend RedmineDependingCustomFields::Patches::IssueImportPatch
+IssueQuery.prepend RedmineDependingCustomFields::Patches::IssueQueryPatch
+Issue.include RedmineDependingCustomFields::Patches::IssuePatch

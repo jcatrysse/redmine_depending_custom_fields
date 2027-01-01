@@ -212,3 +212,5 @@
   migration, no setting.
 * The context menu wizard follows the colours of the Material theme, so it is
   readable in its dark mode.
+* The issue list reads the users of its extended user columns with one query instead of
+  one per cell. No migration, no setting.
