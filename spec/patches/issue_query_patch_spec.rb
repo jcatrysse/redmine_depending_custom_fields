@@ -6,9 +6,9 @@ require_relative '../rails_helper'
 RSpec.describe RedmineDependingCustomFields::Patches::IssueQueryPatch do
   fixtures :users
 
-  let(:status) { IssueStatus.create!(name: 'New') }
+  let(:status) { IssueStatus.create!(name: "New-#{SecureRandom.hex(3)}") }
   let(:tracker) { Tracker.create!(name: 'Inspection', default_status: status) }
-  let(:priority) { IssuePriority.create!(name: 'Normal') }
+  let(:priority) { IssuePriority.create!(name: "Normal-#{SecureRandom.hex(3)}") }
   let(:project) do
     dcf_create_project.tap do |project|
       project.enabled_module_names = %w[issue_tracking]
